@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { failedAccessibilityAudits, metricsPageMaxMs, METRICS_PAGE_MAX_MS, type LhrLike } from '../src/metrics.js';
 import { homeOnlyEnabled, homeOnlyProfile, scanProfile } from '../src/scan-limits.js';
+import { loadWaitMs } from '../src/lighthouse.js';
 import { betterResult, CSV_COLUMNS, median, summarize, toCsv } from '../research/scripts/aggregate-core.js';
 import {
   brandOf,
@@ -64,6 +65,12 @@ describe('Lighthouse başarısız erişilebilirlik denetimleri', () => {
     expect(metricsPageMaxMs({})).toBe(METRICS_PAGE_MAX_MS);
     expect(metricsPageMaxMs({ SCAN_METRICS_PAGE_MAX_MS: '100000' })).toBe(100_000);
     expect(() => metricsPageMaxMs({ SCAN_METRICS_PAGE_MAX_MS: '5' })).toThrow(/geçersiz/);
+  });
+
+  it('yükleme beklemesi ölçüm süresinin yarısı, en çok 45 sn: denetimlere süre kalır', () => {
+    expect(loadWaitMs(45_000)).toBe(22_500);
+    expect(loadWaitMs(100_000)).toBe(45_000);
+    expect(loadWaitMs(6_000)).toBe(5_000);
   });
 
   it('kategori yoksa undefined', () => {

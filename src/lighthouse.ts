@@ -56,6 +56,18 @@ function guardRequest(request: HTTPRequest): void {
     .catch(() => undefined);
 }
 
+/** Lighthouse'un kendi varsayılanı (45 sn) ile ölçüm süresinin yarısından küçüğü. */
+const LOAD_WAIT_MAX_MS = 45_000;
+const LOAD_WAIT_SHARE = 0.5;
+
+/**
+ * Yükleme beklemesi ölçüm süresinin yarısını geçmez: ağı hiç susmayan (reklam/uzun yoklama) sayfalarda Lighthouse
+ * beklemeyi bitirip denetimleri koşacak süre bulsun. Eskiden süre - 5 sn idi; bu sayfalar her zaman zaman aşımına düşüyordu.
+ */
+export function loadWaitMs(timeoutMs: number): number {
+  return Math.max(5_000, Math.min(LOAD_WAIT_MAX_MS, Math.floor(timeoutMs * LOAD_WAIT_SHARE)));
+}
+
 function lighthouseFlags(timeoutMs: number) {
   return {
     logLevel: 'error' as const,
@@ -65,7 +77,7 @@ function lighthouseFlags(timeoutMs: number) {
     throttlingMethod: METRICS_THROTTLING,
     emulatedUserAgent: USER_AGENT,
     disableFullPageScreenshot: true,
-    maxWaitForLoad: Math.max(5_000, timeoutMs - 5_000),
+    maxWaitForLoad: loadWaitMs(timeoutMs),
     maxWaitForFcp: Math.max(5_000, Math.min(15_000, timeoutMs - 5_000)),
   };
 }

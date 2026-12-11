@@ -76,7 +76,8 @@ async function scanOne(url: string, cliArgs: readonly string[], rawDir: string, 
   const line = outcome.stdout.trim().split('\n').at(-1) ?? '';
   const parsed = CliLineSchema.safeParse((() => { try { return JSON.parse(line); } catch { return null; } })());
   if (!parsed.success) {
-    const kind = EXIT_CODES[outcome.code ?? 3] === 'bad-input' ? 'bad-input' : 'crash';
+    // Çıkış 1: geçersiz girdi ya da SSRF koruması; yalnız CLI'nin "Geçersiz girdi" iletisi varsa girdi hatasıdır.
+    const kind = EXIT_CODES[outcome.code ?? 3] === 'bad-input' && outcome.stderrTail.includes('Geçersiz girdi') ? 'bad-input' : 'crash';
     return failedSiteResult(url, kind, lastErrorLine(outcome.stderrTail) ?? `exit ${outcome.code}`, outcome.durationMs);
   }
   try {
