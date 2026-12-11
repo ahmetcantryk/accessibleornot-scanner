@@ -1,0 +1,14 @@
+AccessibleOrNot tarama motoru (scanner/)
+
+Bu bileşen aşağıdaki üçüncü taraf yazılımları değiştirilmeden kullanır. Tarayıcıda sayfaya enjekte edilir,
+dağıtılmaz; bildirimler lisans gereği ve şeffaflık için tutulur.
+
+- axe-core (Deque Systems, Inc.), Mozilla Public License 2.0
+  https://github.com/dequelabs/axe-core
+- accessibility-checker-engine / IBM Equal Access Accessibility Checker (IBM Corp.), Apache License 2.0
+  Copyright 2020- IBM, Inc. Lisans metni: node_modules/accessibility-checker-engine/ace.js.LICENSE.txt
+  https://github.com/IBMa/equal-access
+- Lighthouse (Google LLC), Apache License 2.0
+  https://github.com/GoogleChrome/lighthouse
+- Playwright (Microsoft Corp.), Apache License 2.0
+  https://github.com/microsoft/playwright

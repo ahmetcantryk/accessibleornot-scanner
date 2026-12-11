@@ -1,0 +1,121 @@
+import { z } from 'zod';
+import { MAX_CATEGORY_HOPS, MAX_PAGES_PER_TEMPLATE } from './config.js';
+import { scanEngines, type EngineName } from './engines.js';
+import { FULL_METRICS_MAX_PAGES } from './metrics.js';
+import type { ViewportName } from './types.js';
+
+/**
+ * Tarama modları ve site başına sert sınırlar.
+ *   full : tüm şablonlar, masaüstü + mobil, en çok SCAN_MAX_PAGES sayfa×görünüm, en çok SCAN_MAX_MS.
+ *   quick: ana sayfa + en çok 2 şablon sayfası, yalnız masaüstü, en çok 60 sn.
+ */
+
+export const SCAN_MODES = ['quick', 'full'] as const;
+export type ScanMode = (typeof SCAN_MODES)[number];
+export const DEFAULT_SCAN_MODE: ScanMode = 'full';
+export const ScanModeSchema = z.enum(SCAN_MODES);
+
+export const DEFAULT_SCAN_MAX_MS = 6 * 60_000;
+export const DEFAULT_SCAN_MAX_PAGES = 20;
+/** Lighthouse metrikleri için axe taramasından AYRI süre bütçesi (yalnız tam mod; axe'den sonra koşar). */
+export const DEFAULT_SCAN_METRICS_MAX_MS = 120_000;
+/** Hızlı modda metrik yok; rapordaki "disabled" notu. */
+export const QUICK_METRICS_NOTE = 'Performans ve SEO metrikleri gelişmiş taramada';
+export const QUICK_MAX_MS = 60_000;
+/** Hızlı modda ana sayfaya ek en fazla şablon sayfası. */
+export const QUICK_TEMPLATE_PAGES = 2;
+
+export interface ScanProfile {
+  readonly mode: ScanMode;
+  /** axe tarafının süre sınırı (köken çözümleme + keşif + tarama); metrik bütçesi ayrıdır. */
+  readonly maxMs: number;
+  /** En fazla sayfa×görünüm taraması (raporda `pagesScanned` ile aynı birim). */
+  readonly maxPages: number;
+  readonly viewports: readonly ViewportName[];
+  readonly perTemplate: number;
+  readonly maxCategoryHops: number;
+  /** Sepet/ödeme yollarını hafif GET ile yokla. */
+  readonly probeFunnel: boolean;
+  /** Lighthouse ile ölçülecek en fazla sayfa (full: ana sayfa + şablon başına 1, en çok 5); 0 = kapalı (quick). */
+  readonly metricsPages: number;
+  /** Metrik aşamasının ayrı süre bütçesi (axe'den sonra başlar); 0 = kapalı. Site toplamı = maxMs + metricsMaxMs. */
+  readonly metricsMaxMs: number;
+  /** Kural motorları (SCAN_ENGINES, varsayılan axe + ibm); iki modda da aynı. IBM süresi maxMs içindedir. */
+  readonly engines: readonly EngineName[];
+}
+
+const EnvLimitsSchema = z.object({
+  SCAN_MAX_MS: z.coerce.number().int().min(10_000).max(30 * 60_000).default(DEFAULT_SCAN_MAX_MS),
+  SCAN_MAX_PAGES: z.coerce.number().int().min(1).max(100).default(DEFAULT_SCAN_MAX_PAGES),
+  SCAN_METRICS_MAX_MS: z.coerce.number().int().min(0).max(10 * 60_000).default(DEFAULT_SCAN_METRICS_MAX_MS),
+});
+export type EnvLimits = z.infer<typeof EnvLimitsSchema>;
+
+/** Ortamdan SCAN_MAX_MS / SCAN_MAX_PAGES / SCAN_METRICS_MAX_MS okur; geçersiz değer açık hata verir (sessizce varsayılana dönmez). */
+export function envLimits(env: Readonly<Record<string, string | undefined>> = process.env): EnvLimits {
+  const blankToUndefined = (v: string | undefined): string | undefined => (v === undefined || v.trim() === '' ? undefined : v);
+  const parsed = EnvLimitsSchema.safeParse({
+    SCAN_MAX_MS: blankToUndefined(env.SCAN_MAX_MS),
+    SCAN_MAX_PAGES: blankToUndefined(env.SCAN_MAX_PAGES),
+    SCAN_METRICS_MAX_MS: blankToUndefined(env.SCAN_METRICS_MAX_MS),
+  });
+  if (!parsed.success) throw new Error(`Tarama sınırı geçersiz: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
+  return parsed.data;
+}
+
+export function scanProfile(mode: ScanMode, limits: EnvLimits = envLimits(), engines: readonly EngineName[] = scanEngines()): ScanProfile {
+  if (mode === 'quick') {
+    return {
+      mode,
+      maxMs: Math.min(QUICK_MAX_MS, limits.SCAN_MAX_MS),
+      maxPages: Math.min(1 + QUICK_TEMPLATE_PAGES, limits.SCAN_MAX_PAGES),
+      viewports: ['desktop'],
+      perTemplate: 1,
+      maxCategoryHops: 1,
+      probeFunnel: false,
+      metricsPages: 0,
+      metricsMaxMs: 0,
+      engines,
+    };
+  }
+  return {
+    mode,
+    maxMs: limits.SCAN_MAX_MS,
+    maxPages: limits.SCAN_MAX_PAGES,
+    viewports: ['desktop', 'mobile'],
+    perTemplate: MAX_PAGES_PER_TEMPLATE,
+    maxCategoryHops: MAX_CATEGORY_HOPS,
+    probeFunnel: true,
+    metricsPages: FULL_METRICS_MAX_PAGES,
+    metricsMaxMs: limits.SCAN_METRICS_MAX_MS,
+    engines,
+  };
+}
+
+/** Site taramasının toplam süre üst sınırı: axe + ayrı metrik bütçesi. */
+export const totalMaxMs = (profile: ScanProfile): number => profile.maxMs + profile.metricsMaxMs;
+
+/**
+ * Profilin toplam süresini dışarıdan gelen bir üst sınırla (ör. runner'ın kalan süresi) daraltır.
+ * axe önceliklidir: önce metrik bütçesi kısılır, yetmezse axe süresi.
+ */
+export function withMaxMs(profile: ScanProfile, ceilingMs: number): ScanProfile {
+  if (ceilingMs >= totalMaxMs(profile)) return profile;
+  const maxMs = Math.max(1_000, Math.min(profile.maxMs, ceilingMs));
+  return { ...profile, maxMs, metricsMaxMs: Math.max(0, Math.min(profile.metricsMaxMs, ceilingMs - maxMs)) };
+}
+
+/** Metrik aşaması koşmayacaksa rapora düşecek not; koşacaksa null. */
+export function metricsDisabledNote(profile: ScanProfile, env: Readonly<Record<string, string | undefined>> = process.env): string | null {
+  if (profile.mode === 'quick') return QUICK_METRICS_NOTE;
+  if (!metricsEnabled(env) || profile.metricsPages <= 0) return 'Metrik ölçümü kapalı.';
+  if (profile.metricsMaxMs <= 0) return 'Metrik ölçümü için süre bütçesi yok.';
+  return null;
+}
+
+/** SCAN_METRICS=0|off|false Lighthouse ölçümünü kapatır (ör. yalnız axe gereken hata ayıklama koşuları). Varsayılan açık. */
+export function metricsEnabled(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  const value = env.SCAN_METRICS?.trim().toLowerCase();
+  return !(value === '0' || value === 'off' || value === 'false');
+}
+

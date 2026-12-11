@@ -1,0 +1,6 @@
+allowBuilds:
+  esbuild: true
+# @axe-core/playwright'ın son kararlı sürümü (4.13.0) axe-core ~4.13'e bağlı; tek kopya 4.14 kalsın (ADR-0005 §4.3-0).
+# scan.ts ayrıca axeSource ile kendi axe-core bağımlılığımızı enjekte eder; sürüm her koşuda raporda (tool.engines.axe).
+overrides:
+  '@axe-core/playwright>axe-core': ~4.14.0

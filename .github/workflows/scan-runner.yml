@@ -1,0 +1,85 @@
+# Claims queued scan jobs from the AccessibleOrNot API, scans them and posts results back.
+# Triggered by the API (workflow_dispatch) when a request arrives; the hourly cron is only a backup.
+# Secrets: API_BASE, RUNNER_TOKEN. Public repository: standard runners are free, so runs may go in parallel
+# (each run claims its own jobs from the API; the claim is atomic on the server).
+name: scan-runner
+
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+    inputs:
+      max_jobs:
+        description: "Max jobs for this run (1-20)"
+        required: false
+        default: "3"
+      mode:
+        description: "job = each job's own mode, quick = all quick, full = all full"
+        required: false
+        type: choice
+        options: [job, quick, full]
+        default: job
+
+permissions:
+  contents: read
+
+env:
+  API_BASE: ${{ secrets.API_BASE }}
+  RUNNER_TOKEN: ${{ secrets.RUNNER_TOKEN }}
+  RUNNER_MAX_JOBS: ${{ github.event.inputs.max_jobs || '3' }}
+  RUNNER_MODE: ${{ github.event.inputs.mode || 'job' }}
+  RUNNER_SKIP_HOST_LEDGER: '1'
+  RUNNER_TIME_LIMIT_MIN: "20"
+  SCAN_MAX_MS: "360000"
+  SCAN_MAX_PAGES: "20"
+  SCAN_METRICS_MAX_MS: "120000"
+  SCAN_SHOTS_MAX_MS: "20000"
+  SCAN_ENGINES: "axe,ibm"
+  RUNNER_STATE_DIR: .runner-state
+  RUNNER_REPORT_DIR: runner-reports
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Claim a job
+        id: claim
+        run: pnpm runner --claim-only
+
+      - name: Playwright version
+        if: steps.claim.outputs.has_job == 'true'
+        id: pw
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Playwright cache
+        if: steps.claim.outputs.has_job == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
+      - name: Playwright Chromium
+        if: steps.claim.outputs.has_job == 'true'
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Scan and send results
+        if: steps.claim.outputs.has_job == 'true'
+        timeout-minutes: 22
+        run: pnpm runner
+
+      - name: Report a failed job
+        if: failure() && steps.claim.outputs.has_job == 'true'
+        run: pnpm runner --fail-pending "Runner failed (GitHub Actions run ${{ github.run_id }})"
