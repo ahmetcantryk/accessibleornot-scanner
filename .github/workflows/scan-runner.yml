@@ -33,7 +33,7 @@ env:
   SCAN_MAX_MS: "360000"
   SCAN_MAX_PAGES: "20"
   SCAN_METRICS_MAX_MS: "120000"
-  SCAN_SHOTS_MAX_MS: "20000"
+  SCAN_SHOTS_MAX_MS: "0" # R2 disabled on the account; re-enable with 20000 when shots storage is back
   SCAN_ENGINES: "axe,ibm"
   RUNNER_STATE_DIR: .runner-state
   RUNNER_REPORT_DIR: runner-reports
