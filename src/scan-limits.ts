@@ -42,6 +42,13 @@ export interface ScanProfile {
   readonly metricsMaxMs: number;
   /** Kural motorları (SCAN_ENGINES, varsayılan axe + ibm); iki modda da aynı. IBM süresi maxMs içindedir. */
   readonly engines: readonly EngineName[];
+  /**
+   * Yalnız ana sayfa (araştırma taramaları): sitemap, kategori/içerik atlaması ve sepet yoklaması yok;
+   * sayfa kotası görünüm sayısı kadar, Lighthouse yalnız ana sayfa. Varsayılan kapalı.
+   */
+  readonly homeOnly?: boolean;
+  /** Sitemap keşfi (homeOnly'de kapalı). Tanımsız = açık. */
+  readonly sitemap?: boolean;
 }
 
 const EnvLimitsSchema = z.object({
@@ -89,6 +96,26 @@ export function scanProfile(mode: ScanMode, limits: EnvLimits = envLimits(), eng
     metricsPages: FULL_METRICS_MAX_PAGES,
     metricsMaxMs: limits.SCAN_METRICS_MAX_MS,
     engines,
+  };
+}
+
+/** SCAN_HOME_ONLY=1|true|on: araştırma taramaları için yalnız ana sayfa. */
+export function homeOnlyEnabled(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  const value = env.SCAN_HOME_ONLY?.trim().toLowerCase();
+  return value === '1' || value === 'true' || value === 'on';
+}
+
+/** Profili yalnız ana sayfaya daraltır (görünümler korunur: full'de masaüstü + mobil). */
+export function homeOnlyProfile(profile: ScanProfile): ScanProfile {
+  return {
+    ...profile,
+    homeOnly: true,
+    sitemap: false,
+    maxPages: Math.min(profile.maxPages, profile.viewports.length),
+    perTemplate: 1,
+    maxCategoryHops: 0,
+    probeFunnel: false,
+    metricsPages: Math.min(profile.metricsPages, 1),
   };
 }
 

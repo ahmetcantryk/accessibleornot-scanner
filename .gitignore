@@ -5,3 +5,6 @@ node_modules/
 .runner-state/
 runner-reports/
 reports/
+.research-raw/
+research-out/
+research/results/

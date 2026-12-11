@@ -33,6 +33,8 @@ export interface DiscoverOptions {
   readonly viewports?: readonly string[];
   /** Sitemap keşfi açık mı (varsayılan açık). */
   readonly sitemap?: boolean;
+  /** Yalnız ana sayfa: link atlaması, sepet yoklaması yok; seçim yalnız ana sayfa. */
+  readonly homeOnly?: boolean;
   /** Ana sayfa açılıp şablon sınıflandırmasına geçildiğinde (ilerleme kalp atışı için). */
   readonly onTemplates?: () => void;
 }
@@ -273,10 +275,13 @@ export async function discover(inputUrl: string, deps: DiscoverDeps): Promise<Di
     pool = addToPool(pool, sitemap.urls.map((u) => ({ url: new URL(u) })), 'sitemap', ctx);
     s.notes.push(`Sitemap: ${sitemap.sitemapsRead.length} dosya, ${sitemap.urls.length} URL (${sitemap.requests} istek, ${Math.round(sitemap.durationMs / 100) / 10} sn${sitemap.budgetHit ? ', bütçe doldu' : ''})`);
 
-    pool = siteType === 'ecommerce' ? await hopForProducts(s, pool) : await hopForContent(s, pool);
-    if (siteType === 'ecommerce' && options.probeFunnel) pool = await probeFunnel(s, pool);
+    if (!options.homeOnly) {
+      pool = siteType === 'ecommerce' ? await hopForProducts(s, pool) : await hopForContent(s, pool);
+      if (siteType === 'ecommerce' && options.probeFunnel) pool = await probeFunnel(s, pool);
+    }
 
-    const selected = selectFromPool(pool, options.perTemplate, urlTarget(options));
+    const picked = selectFromPool(pool, options.perTemplate, urlTarget(options));
+    const selected = options.homeOnly ? picked.filter((c) => c.source === 'home') : picked;
     const coverage = coverageOf(pool, sitemap, selected.length, siteType);
     return {
       ...base,

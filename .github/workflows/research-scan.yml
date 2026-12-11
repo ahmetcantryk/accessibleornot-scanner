@@ -1,0 +1,168 @@
+# Research scans for data-driven blog posts. Separate from scan-runner: no API, no job queue, no secrets.
+# Reads research/lists/<name>.txt (one https URL per line, '#' comments, optional "# pages: home|full"),
+# splits it into N parallel shards, scans each site sequentially inside a shard with a hard per-site time limit,
+# and uploads only compact per-site metrics (counts, rule ids, scores). Raw reports with third-party HTML never
+# leave the runner. A final job aggregates everything into summary.csv + summary.json (artifact, short retention).
+# Politeness: one site at a time per job, each URL appears once in the list, the scanner keeps its 1 request/s
+# per-site limit, honours robots.txt (home page disallowed = not scanned) and identifies itself with its bot UA.
+name: research-scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      list:
+        description: "List file, e.g. research/lists/2026-12-lighthouse-100.txt"
+        required: true
+      mode:
+        description: "Scanner mode (full = desktop + mobile axe/IBM + Lighthouse; quick = desktop axe/IBM, no Lighthouse)"
+        required: false
+        type: choice
+        options: [full, quick]
+        default: full
+      shards:
+        description: "Parallel shards (1-40)"
+        required: false
+        default: "20"
+      site_timeout_sec:
+        description: "Hard per-site time limit in seconds (process group is killed)"
+        required: false
+        default: "240"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: research-scan-${{ github.event.inputs.list }}
+  cancel-in-progress: false
+
+env:
+  # Per-site budgets inside the scanner (home page only: 2 page×viewport scans + 1 Lighthouse run).
+  SCAN_MAX_MS: "100000"
+  SCAN_METRICS_MAX_MS: "70000"
+  SCAN_SHOTS_MAX_MS: "0"
+  SCAN_ENGINES: "axe,ibm"
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      name: ${{ steps.plan.outputs.name }}
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validate list and plan shards
+        id: plan
+        env:
+          LIST: ${{ github.event.inputs.list }}
+          SHARDS: ${{ github.event.inputs.shards }}
+        run: |
+          set -euo pipefail
+          case "$LIST" in research/lists/*.txt) ;; *) echo "::error::list must be research/lists/<name>.txt"; exit 1;; esac
+          case "$LIST" in *..*) echo "::error::invalid path"; exit 1;; esac
+          test -f "$LIST" || { echo "::error::$LIST not found"; exit 1; }
+          [[ "$SHARDS" =~ ^[0-9]+$ ]] && [ "$SHARDS" -ge 1 ] && [ "$SHARDS" -le 40 ] || { echo "::error::shards must be 1-40"; exit 1; }
+          count=$(grep -cv '^\s*\(#\|$\)' "$LIST" || true)
+          [ "$count" -ge 1 ] || { echo "::error::list is empty"; exit 1; }
+          [ "$SHARDS" -le "$count" ] || SHARDS=$count
+          name=$(basename "$LIST" .txt)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "shards=$SHARDS" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(seq 0 $((SHARDS - 1)) | jq -cs '{shard: .}')" >> "$GITHUB_OUTPUT"
+          echo "List $LIST: $count URLs, $SHARDS shards" >> "$GITHUB_STEP_SUMMARY"
+
+  scan:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJson(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Playwright cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
+      - name: Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Scan shard
+        env:
+          LIST: ${{ github.event.inputs.list }}
+          MODE: ${{ github.event.inputs.mode }}
+          SHARDS: ${{ needs.prepare.outputs.shards }}
+          SITE_TIMEOUT: ${{ github.event.inputs.site_timeout_sec }}
+        run: >-
+          pnpm exec tsx research/scripts/run-shard.ts
+          --list "$LIST" --shard "${{ matrix.shard }}" --shards "$SHARDS"
+          --mode "$MODE" --site-timeout-sec "$SITE_TIMEOUT" --out research-out
+
+      - name: Upload shard results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: research-${{ needs.prepare.outputs.name }}-shard-${{ matrix.shard }}
+          path: research-out/*.json
+          retention-days: 3
+          if-no-files-found: warn
+
+  aggregate:
+    needs: [prepare, scan]
+    if: always() && needs.prepare.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Download shard results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: research-${{ needs.prepare.outputs.name }}-shard-*
+          path: shards
+        continue-on-error: true
+
+      - name: Aggregate
+        env:
+          LIST: ${{ github.event.inputs.list }}
+          NAME: ${{ needs.prepare.outputs.name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          mkdir -p shards
+          pnpm exec tsx research/scripts/aggregate.ts --list "$LIST" --in shards --out "research/results/$NAME" --run-url "$RUN_URL" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload summary
+        uses: actions/upload-artifact@v4
+        with:
+          name: research-${{ needs.prepare.outputs.name }}-summary
+          path: research/results/${{ needs.prepare.outputs.name }}/
+          retention-days: 7

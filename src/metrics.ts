@@ -38,6 +38,11 @@ export interface PageMetrics {
   readonly ttfbMs: number | null;
   readonly transferBytes: number | null;
   readonly requests: number | null;
+  /**
+   * Lighthouse erişilebilirlik kategorisinde başarısız (score 0) denetimler: ağırlıklı olanlar `weighted`, ağırlığı 0 olanlar
+   * (puanı etkilemeyen) `unweighted`. Elle denetimler ve uygulanamayanlar dahil değil. Eski raporlarda alan yok.
+   */
+  readonly accessibilityFailedAudits?: { readonly weighted: readonly string[]; readonly unweighted: readonly string[] };
 }
 
 export interface MetricsSummary {
@@ -76,8 +81,8 @@ export interface MetricTarget {
 
 /** Lighthouse sonucunun (LHR) kullandığımız kısmı; gerçek LHR yapısal olarak buna uyar. */
 export interface LhrLike {
-  readonly categories: Readonly<Record<string, { readonly score: number | null } | undefined>>;
-  readonly audits: Readonly<Record<string, { readonly numericValue?: number; readonly details?: unknown } | undefined>>;
+  readonly categories: Readonly<Record<string, { readonly score: number | null; readonly auditRefs?: readonly { readonly id: string; readonly weight: number }[] } | undefined>>;
+  readonly audits: Readonly<Record<string, { readonly score?: number | null; readonly scoreDisplayMode?: string; readonly numericValue?: number; readonly details?: unknown } | undefined>>;
   readonly runtimeError?: { readonly code: string; readonly message?: string };
 }
 
@@ -135,6 +140,17 @@ function requestCount(lhr: LhrLike): number | null {
   return net.success ? net.data.items.length : null;
 }
 
+/** Erişilebilirlik kategorisinde başarısız denetimler; kategori yoksa undefined. */
+export function failedAccessibilityAudits(lhr: LhrLike): PageMetrics['accessibilityFailedAudits'] {
+  const refs = lhr.categories['accessibility']?.auditRefs;
+  if (!refs) return undefined;
+  const failed = refs.filter((r) => {
+    const audit = lhr.audits[r.id];
+    return audit?.score === 0 && audit.scoreDisplayMode !== 'manual' && audit.scoreDisplayMode !== 'notApplicable';
+  });
+  return { weighted: failed.filter((r) => r.weight > 0).map((r) => r.id), unweighted: failed.filter((r) => r.weight <= 0).map((r) => r.id) };
+}
+
 export function extractPageMetrics(lhr: LhrLike, target: MetricTarget): PageMetrics {
   return {
     url: target.url,
@@ -151,6 +167,7 @@ export function extractPageMetrics(lhr: LhrLike, target: MetricTarget): PageMetr
     ttfbMs: auditValue(lhr, 'server-response-time'),
     transferBytes: auditValue(lhr, 'total-byte-weight'),
     requests: requestCount(lhr),
+    accessibilityFailedAudits: failedAccessibilityAudits(lhr),
   };
 }
 

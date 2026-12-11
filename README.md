@@ -21,4 +21,12 @@ pnpm scan https://example.com          # one-off scan, writes a JSON + Markdown 
 pnpm test                               # unit and runner tests
 ```
 
+## Research scans
+
+`.github/workflows/research-scan.yml` scans a committed list (`research/lists/<name>.txt`) in parallel shards for our data-driven blog posts. It never touches the API, scans one site at a time per job with a hard per-site time limit, respects `robots.txt`, and keeps only aggregate metrics (counts, rule ids, scores); raw reports with third-party page content never leave the runner. Each list has a `research/METHOD-<name>.md` with sampling, dates, engine versions and limits.
+
+```bash
+pnpm scan https://example.com --home-only   # home page only (desktop + mobile, Lighthouse on the home page)
+```
+
 Internal design notes (Turkish): [docs-README.tr.md](docs-README.tr.md). Third-party notices: [NOTICE](NOTICE).

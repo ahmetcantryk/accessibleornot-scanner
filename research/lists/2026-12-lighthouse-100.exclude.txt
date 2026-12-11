@@ -1,0 +1,23 @@
+# Manual exclusions for 2026-12-lighthouse-100, after reviewing the first automated sample.
+# Format: domain  # category. Categories: adult, gambling, piracy (unlicensed streaming/downloads, a common
+# malware-ad vector), malware (stalkerware / flagged software). Applied before the network screening step.
+todorelatos.com  # adult
+erotikchat4free.org  # adult
+sattamatkano1.me  # gambling
+zone-turf.fr  # gambling
+p-world.co.jp  # gambling
+fanmtl.com  # piracy
+filmyfly.care  # piracy
+moviesda.ski  # piracy
+movie-box.co  # piracy
+en-thunderscans.com  # piracy
+anichin.moe  # piracy
+liteapks.com  # piracy
+superpsx.com  # piracy
+prehrajto.cz  # piracy
+firefaucet.win  # malware
+mobile-tracker-free.com  # malware
+# Declared <html lang="en"> but the visible home page is in a non-EU language (Turkish, Chinese, Burmese).
+mackolik.com  # language
+sandai.net  # language
+maynoe.com  # language

@@ -6,7 +6,7 @@ import { CliInputSchema, formatZodError, type CliInput } from './input.js';
 import { errorMessage, log } from './log.js';
 import { SsrfBlockedError } from './net-guard.js';
 import { writeReport } from './report.js';
-import { envLimits, ScanModeSchema, scanProfile, type ScanProfile } from './scan-limits.js';
+import { envLimits, homeOnlyEnabled, homeOnlyProfile, ScanModeSchema, scanProfile, type ScanProfile } from './scan-limits.js';
 import { scanSite } from './scan-site.js';
 import type { ShotFile } from './shot-math.js';
 
@@ -21,10 +21,12 @@ function parseCli(argv: readonly string[]): ParsedCli {
   const { values, positionals } = parseArgs({
     args: [...argv],
     allowPositionals: true,
-    options: { out: { type: 'string' }, mode: { type: 'string', default: 'full' } },
+    options: { out: { type: 'string' }, mode: { type: 'string', default: 'full' }, 'home-only': { type: 'boolean', default: false } },
   });
   const mode = ScanModeSchema.parse(values.mode);
-  return { input: CliInputSchema.parse({ url: positionals[0], outDir: values.out }), profile: scanProfile(mode, envLimits()) };
+  const base = scanProfile(mode, envLimits());
+  const profile = values['home-only'] || homeOnlyEnabled() ? homeOnlyProfile(base) : base;
+  return { input: CliInputSchema.parse({ url: positionals[0], outDir: values.out }), profile };
 }
 
 /** Görüntüler raporun yanına: <host>-<tarih>-shots/<ad>. */
@@ -53,7 +55,7 @@ async function main(): Promise<void> {
     input = parseCli(process.argv.slice(2).filter((a) => a !== '--'));
   } catch (err) {
     const detail = err instanceof z.ZodError ? formatZodError(err) : errorMessage(err);
-    log.error(`Geçersiz girdi: ${detail}\nKullanım: pnpm scan https://ornek.com [--out reports] [--mode quick|full]`);
+    log.error(`Geçersiz girdi: ${detail}\nKullanım: pnpm scan https://ornek.com [--out reports] [--mode quick|full] [--home-only]`);
     process.exitCode = EXIT.badInput;
     return;
   }
