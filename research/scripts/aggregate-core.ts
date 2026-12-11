@@ -106,3 +106,13 @@ export function summarize(rows: readonly SiteResult[]) {
     groups: { allOk: groupStats(ok), lighthouse100: groupStats(lh100), lighthouse90to99: groupStats(lh90to99), lighthouseBelow90: groupStats(below90) },
   };
 }
+
+/**
+ * Aynı site için birden çok sonuç (ör. yeniden deneme koşusu): taranmış > taranmamış, Lighthouse ölçülmüş > ölçülmemiş,
+ * sonra daha yeni. Tekrar deneme yalnız eksikleri tamamlar; iyi bir sonucu daha kötüsüyle ezmez.
+ */
+export function betterResult(a: SiteResult, b: SiteResult): SiteResult {
+  const rank = (r: SiteResult): number => (r.status === 'ok' ? 2 : 0) + (r.lighthouse.accessibility !== null ? 1 : 0);
+  if (rank(a) !== rank(b)) return rank(a) > rank(b) ? a : b;
+  return (b.startedAt ?? '') >= (a.startedAt ?? '') ? b : a;
+}

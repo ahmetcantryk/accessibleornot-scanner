@@ -59,6 +59,12 @@ marketing page.
 - Limits per site: axe/IBM budget 100 s, Lighthouse budget 70 s, page load 30 s, hard process kill at 240 s.
   At most one request per second per site, robots.txt re-checked by the scanner, no logins, no form submissions,
   one site at a time per runner, 20 runners in parallel (GitHub-hosted, US region IPs).
+- One retry: in the first run (GitHub Actions run 48695831463) 46 Lighthouse runs hit the 45 s per-run cap, 2 ended
+  with `NO_FCP`, and 11 sites were not scanned (403/bot protection, timeouts, one 404). Those 59 sites
+  ([`2026-12-lighthouse-100-retry.txt`](lists/2026-12-lighthouse-100-retry.txt)) were rescanned with a 100 s
+  Lighthouse cap (110 s budget, 300 s process kill) and merged: per site the better record wins (scanned over not
+  scanned, Lighthouse measured over not measured), and a record is always taken whole from one run, so axe, IBM and
+  Lighthouse numbers for a site come from the same visit.
 - Stored: only aggregate metrics per site (violation counts by impact, rule ids, needs-review counts, IBM
   confirmation counts, Lighthouse scores, LCP/CLS/TBT). No HTML, screenshots or page text are kept.
 

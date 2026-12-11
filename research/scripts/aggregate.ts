@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { summarize, toCsv } from './aggregate-core.js';
+import { betterResult, summarize, toCsv } from './aggregate-core.js';
 import { parseResearchList } from './research-list.js';
 import { failedSiteResult, type SiteResult } from './site-result.js';
 
@@ -44,7 +44,9 @@ async function main(): Promise<void> {
   const byUrl = new Map<string, SiteResult>();
   for (const file of await listJson(values.in)) {
     const r = JSON.parse(await readFile(file, 'utf8')) as SiteResult;
-    if (r.schema === 'aon-research-site/1') byUrl.set(r.inputUrl, r);
+    if (r.schema !== 'aon-research-site/1') continue;
+    const prev = byUrl.get(r.inputUrl);
+    byUrl.set(r.inputUrl, prev ? betterResult(prev, r) : r);
   }
   const rows = list.urls.map((u) => byUrl.get(u) ?? failedSiteResult(u, 'crash', 'missing result (shard job failed or was cancelled)', null));
   const engines = rows.find((r) => r.engines.axe)?.engines ?? null;

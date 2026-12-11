@@ -27,9 +27,26 @@ on:
         description: "Hard per-site time limit in seconds (process group is killed)"
         required: false
         default: "240"
+      lighthouse_page_max_ms:
+        description: "Max time for one Lighthouse run (ms, 15000-300000)"
+        required: false
+        default: "45000"
+      lighthouse_budget_ms:
+        description: "Total Lighthouse budget per site (ms); must exceed lighthouse_page_max_ms + 15000"
+        required: false
+        default: "70000"
+      base_list:
+        description: "Retry runs: the full list to aggregate against (default: the list above)"
+        required: false
+        default: ""
+      merge_run_id:
+        description: "Retry runs: earlier run id whose shard results are merged (better result per site wins)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
+  actions: read # download shard artifacts of an earlier run (merge_run_id)
 
 concurrency:
   group: research-scan-${{ github.event.inputs.list }}
@@ -38,7 +55,8 @@ concurrency:
 env:
   # Per-site budgets inside the scanner (home page only: 2 page×viewport scans + 1 Lighthouse run).
   SCAN_MAX_MS: "100000"
-  SCAN_METRICS_MAX_MS: "70000"
+  SCAN_METRICS_MAX_MS: ${{ github.event.inputs.lighthouse_budget_ms || '70000' }}
+  SCAN_METRICS_PAGE_MAX_MS: ${{ github.event.inputs.lighthouse_page_max_ms || '45000' }}
   SCAN_SHOTS_MAX_MS: "0"
   SCAN_ENGINES: "axe,ibm"
 
@@ -49,6 +67,8 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       name: ${{ steps.plan.outputs.name }}
+      base_list: ${{ steps.plan.outputs.base_list }}
+      base_name: ${{ steps.plan.outputs.base_name }}
       shards: ${{ steps.plan.outputs.shards }}
     steps:
       - uses: actions/checkout@v5
@@ -57,17 +77,25 @@ jobs:
         env:
           LIST: ${{ github.event.inputs.list }}
           SHARDS: ${{ github.event.inputs.shards }}
+          BASE_LIST: ${{ github.event.inputs.base_list }}
+          MERGE_RUN_ID: ${{ github.event.inputs.merge_run_id }}
         run: |
           set -euo pipefail
-          case "$LIST" in research/lists/*.txt) ;; *) echo "::error::list must be research/lists/<name>.txt"; exit 1;; esac
-          case "$LIST" in *..*) echo "::error::invalid path"; exit 1;; esac
-          test -f "$LIST" || { echo "::error::$LIST not found"; exit 1; }
+          BASE_LIST=${BASE_LIST:-$LIST}
+          for f in "$LIST" "$BASE_LIST"; do
+            case "$f" in research/lists/*.txt) ;; *) echo "::error::list must be research/lists/<name>.txt"; exit 1;; esac
+            case "$f" in *..*) echo "::error::invalid path"; exit 1;; esac
+            test -f "$f" || { echo "::error::$f not found"; exit 1; }
+          done
+          [ -z "$MERGE_RUN_ID" ] || [[ "$MERGE_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::merge_run_id must be numeric"; exit 1; }
           [[ "$SHARDS" =~ ^[0-9]+$ ]] && [ "$SHARDS" -ge 1 ] && [ "$SHARDS" -le 40 ] || { echo "::error::shards must be 1-40"; exit 1; }
           count=$(grep -cv '^\s*\(#\|$\)' "$LIST" || true)
           [ "$count" -ge 1 ] || { echo "::error::list is empty"; exit 1; }
           [ "$SHARDS" -le "$count" ] || SHARDS=$count
           name=$(basename "$LIST" .txt)
           echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "base_list=$BASE_LIST" >> "$GITHUB_OUTPUT"
+          echo "base_name=$(basename "$BASE_LIST" .txt)" >> "$GITHUB_OUTPUT"
           echo "shards=$SHARDS" >> "$GITHUB_OUTPUT"
           echo "matrix=$(seq 0 $((SHARDS - 1)) | jq -cs '{shard: .}')" >> "$GITHUB_OUTPUT"
           echo "List $LIST: $count URLs, $SHARDS shards" >> "$GITHUB_STEP_SUMMARY"
@@ -148,13 +176,22 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           pattern: research-${{ needs.prepare.outputs.name }}-shard-*
-          path: shards
+          path: shards/current
         continue-on-error: true
+
+      - name: Download shard results of the merged run
+        if: github.event.inputs.merge_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          pattern: research-${{ needs.prepare.outputs.base_name }}-shard-*
+          path: shards/merged
+          run-id: ${{ github.event.inputs.merge_run_id }}
+          github-token: ${{ github.token }}
 
       - name: Aggregate
         env:
-          LIST: ${{ github.event.inputs.list }}
-          NAME: ${{ needs.prepare.outputs.name }}
+          LIST: ${{ needs.prepare.outputs.base_list }}
+          NAME: ${{ needs.prepare.outputs.base_name }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           mkdir -p shards
@@ -163,6 +200,6 @@ jobs:
       - name: Upload summary
         uses: actions/upload-artifact@v4
         with:
-          name: research-${{ needs.prepare.outputs.name }}-summary
-          path: research/results/${{ needs.prepare.outputs.name }}/
+          name: research-${{ needs.prepare.outputs.base_name }}-summary
+          path: research/results/${{ needs.prepare.outputs.base_name }}/
           retention-days: 7

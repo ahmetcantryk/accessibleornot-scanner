@@ -19,6 +19,21 @@ export const FULL_METRICS_MAX_PAGES = 5;
 export const METRICS_PAGE_BUDGET_MS = 15_000;
 /** Tek ölçümün sert sınırı; kalan bütçe daha azsa o kadar. */
 export const METRICS_PAGE_MAX_MS = 45_000;
+const PAGE_MAX_MS_LIMITS = { min: 15_000, max: 300_000 } as const;
+
+/**
+ * Tek ölçümün sınırı: SCAN_METRICS_PAGE_MAX_MS (15-300 sn) ya da varsayılan 45 sn. Araştırma taramaları ağır sayfalarda
+ * Lighthouse'u kesmemek için yükseltir. Geçersiz değer açık hata verir (sessizce varsayılana dönmez).
+ */
+export function metricsPageMaxMs(env: Readonly<Record<string, string | undefined>> = process.env): number {
+  const raw = env.SCAN_METRICS_PAGE_MAX_MS?.trim();
+  if (!raw) return METRICS_PAGE_MAX_MS;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < PAGE_MAX_MS_LIMITS.min || n > PAGE_MAX_MS_LIMITS.max) {
+    throw new Error(`SCAN_METRICS_PAGE_MAX_MS geçersiz ("${raw}"): ${PAGE_MAX_MS_LIMITS.min}-${PAGE_MAX_MS_LIMITS.max} ms arası tam sayı olmalı`);
+  }
+  return n;
+}
 
 export interface PageMetrics {
   readonly url: string;
@@ -205,6 +220,8 @@ export interface MetricsLoopDeps {
   readonly budget: Budget;
   readonly engine: string;
   readonly onPage?: (done: number, total: number, url: string) => void;
+  /** Tek ölçümün sınırı; varsayılan metricsPageMaxMs() (ortamdan). */
+  readonly pageMaxMs?: number;
 }
 
 function statusOf(planned: number, measured: number): MetricsStatus {
@@ -220,11 +237,12 @@ export async function runMetricsLoop(targets: readonly MetricTarget[], deps: Met
   const pages: PageMetrics[] = [];
   const notes: string[] = [];
   let attempted = 0;
+  const pageMaxMs = deps.pageMaxMs ?? metricsPageMaxMs();
   for (const target of targets) {
     if (deps.budget.remainingMs() < METRICS_PAGE_BUDGET_MS) break;
     attempted += 1;
     try {
-      const lhr = await deps.measure(target.url, deps.budget.cap(METRICS_PAGE_MAX_MS));
+      const lhr = await deps.measure(target.url, deps.budget.cap(pageMaxMs));
       if (lhr.runtimeError) throw new MetricsRunError(`Lighthouse ${lhr.runtimeError.code}`, false);
       pages.push(extractPageMetrics(lhr, target));
     } catch (err) {

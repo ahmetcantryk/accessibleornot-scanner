@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { failedAccessibilityAudits, type LhrLike } from '../src/metrics.js';
+import { failedAccessibilityAudits, metricsPageMaxMs, METRICS_PAGE_MAX_MS, type LhrLike } from '../src/metrics.js';
 import { homeOnlyEnabled, homeOnlyProfile, scanProfile } from '../src/scan-limits.js';
-import { CSV_COLUMNS, median, summarize, toCsv } from '../research/scripts/aggregate-core.js';
+import { betterResult, CSV_COLUMNS, median, summarize, toCsv } from '../research/scripts/aggregate-core.js';
 import {
   brandOf,
   deterministicOrder,
@@ -58,6 +58,12 @@ describe('Lighthouse başarısız erişilebilirlik denetimleri', () => {
       },
     };
     expect(failedAccessibilityAudits(lhr)).toEqual({ weighted: ['image-alt'], unweighted: ['landmark-one-main'] });
+  });
+
+  it('tek ölçüm sınırı ortamdan; geçersiz değer açık hata', () => {
+    expect(metricsPageMaxMs({})).toBe(METRICS_PAGE_MAX_MS);
+    expect(metricsPageMaxMs({ SCAN_METRICS_PAGE_MAX_MS: '100000' })).toBe(100_000);
+    expect(() => metricsPageMaxMs({ SCAN_METRICS_PAGE_MAX_MS: '5' })).toThrow(/geçersiz/);
   });
 
   it('kategori yoksa undefined', () => {
@@ -190,6 +196,15 @@ describe('özet', () => {
     const lines = toCsv(rows).trim().split('\n');
     expect(lines[0]).toBe(CSV_COLUMNS.join(','));
     expect(lines).toHaveLength(rows.length + 1);
+  });
+
+  it('yeniden deneme: taranmış ve Lighthouse ölçülmüş sonuç kazanır, eşitse yenisi', () => {
+    const old = { ...withLh(ok, null), startedAt: '2026-12-11T02:00:00Z' };
+    const retry = { ...withLh(ok, 100), startedAt: '2026-12-11T03:00:00Z' };
+    expect(betterResult(old, retry)).toBe(retry);
+    expect(betterResult(retry, { ...old, startedAt: '2026-12-11T04:00:00Z' })).toBe(retry);
+    const failed = failedSiteResult('https://a.test/', 'timeout', 'x', 1);
+    expect(betterResult(old, failed)).toBe(old);
   });
 
   it('medyan çift sayıda ortalama', () => {
