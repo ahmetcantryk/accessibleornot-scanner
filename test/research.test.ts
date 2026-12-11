@@ -158,7 +158,7 @@ describe('site sonucu (kompakt, içeriksiz)', () => {
     expect(r.status).toBe('ok');
     expect(r.axeWcagRules).toEqual({ critical: 2, serious: 2, moderate: 0, minor: 0 });
     expect(r.axeBestPracticeRuleList).toEqual(['region']);
-    expect(r.axeWcagRuleList[0]).toMatchObject({ rule: 'color-contrast', nodes: 14 });
+    expect(r.axeWcagRuleList[0]).toMatchObject({ rule: 'color-contrast', nodes: 14, viewports: ['desktop'] });
     expect(JSON.stringify(r)).not.toMatch(/<x |samples|html/);
     expect(r.lighthouse.accessibility).toBeNull();
   });

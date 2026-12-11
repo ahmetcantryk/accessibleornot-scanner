@@ -56,15 +56,15 @@ marketing page.
 - Cookie banners: before the axe/IBM pass the scanner tries "reject" on known consent banners and falls back to
   "accept" (session only); the result is recorded per site (`consent_banner`). Lighthouse runs in a fresh tab as a
   first-time visitor, so it may audit the page with the banner still open.
-- Limits per site: axe/IBM budget 100 s, Lighthouse budget 70 s, page load 30 s, hard process kill at 240 s.
+- Limits per site: axe/IBM budget 100 s, Lighthouse budget 110 s (100 s per run), page load 30 s, hard process kill at 300 s.
   At most one request per second per site, robots.txt re-checked by the scanner, no logins, no form submissions,
   one site at a time per runner, 20 runners in parallel (GitHub-hosted, US region IPs).
-- One retry: in the first run (GitHub Actions run 48695831463) 46 Lighthouse runs hit the 45 s per-run cap, 2 ended
-  with `NO_FCP`, and 11 sites were not scanned (403/bot protection, timeouts, one 404). Those 59 sites
-  ([`2026-12-lighthouse-100-retry.txt`](lists/2026-12-lighthouse-100-retry.txt)) were rescanned with a 100 s
-  Lighthouse cap (110 s budget, 300 s process kill) and merged: per site the better record wins (scanned over not
-  scanned, Lighthouse measured over not measured), and a record is always taken whole from one run, so axe, IBM and
-  Lighthouse numbers for a site come from the same visit.
+- Pilot: a first full run (GitHub Actions run 48695831463) used a 45 s cap per Lighthouse run; 46 of 289 scanned
+  sites hit it, mostly heavy pages, which would bias the "Lighthouse 100" group. That run is discarded. The
+  reported dataset comes from one fresh run of all 300 sites with a 100 s cap (110 s budget, 300 s process kill);
+  sites that still failed may be retried once in a follow-up run that is merged per site (a record is always taken
+  whole from one visit, so axe, IBM and Lighthouse numbers for a site come from the same visit). The run URL(s) are in
+  `summary.json` (`runUrl`).
 - Stored: only aggregate metrics per site (violation counts by impact, rule ids, needs-review counts, IBM
   confirmation counts, Lighthouse scores, LCP/CLS/TBT). No HTML, screenshots or page text are kept.
 

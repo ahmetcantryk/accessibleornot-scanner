@@ -26,15 +26,15 @@ on:
       site_timeout_sec:
         description: "Hard per-site time limit in seconds (process group is killed)"
         required: false
-        default: "240"
+        default: "300"
       lighthouse_page_max_ms:
         description: "Max time for one Lighthouse run (ms, 15000-300000)"
         required: false
-        default: "45000"
+        default: "100000"
       lighthouse_budget_ms:
         description: "Total Lighthouse budget per site (ms); must exceed lighthouse_page_max_ms + 15000"
         required: false
-        default: "70000"
+        default: "110000"
       base_list:
         description: "Retry runs: the full list to aggregate against (default: the list above)"
         required: false
@@ -54,9 +54,10 @@ concurrency:
 
 env:
   # Per-site budgets inside the scanner (home page only: 2 page×viewport scans + 1 Lighthouse run).
+  # Lighthouse gets 100 s per run: with simulated throttling on shared runners, 45 s cut off ~16% of home pages.
   SCAN_MAX_MS: "100000"
-  SCAN_METRICS_MAX_MS: ${{ github.event.inputs.lighthouse_budget_ms || '70000' }}
-  SCAN_METRICS_PAGE_MAX_MS: ${{ github.event.inputs.lighthouse_page_max_ms || '45000' }}
+  SCAN_METRICS_MAX_MS: ${{ github.event.inputs.lighthouse_budget_ms || '110000' }}
+  SCAN_METRICS_PAGE_MAX_MS: ${{ github.event.inputs.lighthouse_page_max_ms || '100000' }}
   SCAN_SHOTS_MAX_MS: "0"
   SCAN_ENGINES: "axe,ibm"
 

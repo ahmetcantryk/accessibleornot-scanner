@@ -1,5 +1,5 @@
 import type { Report } from '../../src/report.js';
-import type { Finding, Impact } from '../../src/types.js';
+import type { Finding, Impact, ViewportName } from '../../src/types.js';
 
 /**
  * Araştırma taramasının site başına KOMPAKT sonucu: yalnız sayılar, kural kimlikleri, puanlar.
@@ -16,6 +16,8 @@ export interface RuleCount {
   readonly rule: string;
   readonly nodes: number;
   readonly impact: Impact;
+  /** Kuralın başarısız olduğu görünümler (Lighthouse yalnız mobilde ölçer). */
+  readonly viewports: readonly ViewportName[];
 }
 
 export interface SiteResult {
@@ -105,7 +107,7 @@ export function siteResultFromReport(inputUrl: string, r: Report): SiteResult {
     engines: { axe: r.tool.engines.axe, ibm: r.tool.engines.ibm, lighthouse: r.metrics.engine },
     axeWcagRules: rules,
     axeWcagNodes: nodes,
-    axeWcagRuleList: axeWcag.map((f) => ({ rule: f.ruleId, nodes: f.nodeCount, impact: f.impact })).toSorted((a, b) => b.nodes - a.nodes),
+    axeWcagRuleList: axeWcag.map((f) => ({ rule: f.ruleId, nodes: f.nodeCount, impact: f.impact, viewports: f.viewports })).toSorted((a, b) => b.nodes - a.nodes),
     axeBestPracticeRules: axeBp.length,
     axeBestPracticeRuleList: axeBp.map((f) => f.ruleId),
     ibm: ibmEnabled

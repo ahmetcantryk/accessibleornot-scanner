@@ -4,6 +4,9 @@ import { IMPACTS, type ImpactCounts, type SiteResult } from './site-result.js';
 
 const sum = (c: ImpactCounts): number => IMPACTS.reduce((a, i) => a + c[i], 0);
 
+/** Mobil görünümde (Lighthouse'un ölçtüğü görünüm) başarısız axe WCAG kuralları; eski kayıtlarda görünüm yoksa sayılmaz. */
+export const mobileRules = (r: SiteResult): number => r.axeWcagRuleList.filter((x) => x.viewports?.includes('mobile')).length;
+
 export function median(values: readonly number[]): number | null {
   if (values.length === 0) return null;
   const s = values.toSorted((a, b) => a - b);
@@ -16,7 +19,7 @@ const pct = (part: number, whole: number): number | null => (whole === 0 ? null 
 export const CSV_COLUMNS = [
   'input_url', 'final_url', 'status', 'error', 'duration_ms', 'viewports_scanned', 'time_limit_hit', 'consent_banner',
   'axe_wcag_rules', 'axe_rules_critical', 'axe_rules_serious', 'axe_rules_moderate', 'axe_rules_minor',
-  'axe_wcag_nodes', 'axe_nodes_critical', 'axe_nodes_serious', 'axe_nodes_moderate', 'axe_nodes_minor',
+  'axe_wcag_rules_mobile', 'axe_wcag_nodes', 'axe_nodes_critical', 'axe_nodes_serious', 'axe_nodes_moderate', 'axe_nodes_minor',
   'top_rules', 'axe_best_practice_rules', 'ibm_ran', 'ibm_issues', 'ibm_confirmed_nodes', 'ibm_only_wcag_rules',
   'needs_review_rules', 'needs_review_nodes',
   'lh_status', 'lh_accessibility', 'lh_performance', 'lh_best_practices', 'lh_seo', 'lcp_ms', 'cls', 'tbt_ms',
@@ -30,7 +33,7 @@ export function csvRow(r: SiteResult): Cell[] {
   return [
     r.inputUrl, r.finalUrl, r.status, r.error, r.durationMs, r.viewportsScanned, r.timeLimitHit, r.consentBanner,
     sum(r.axeWcagRules), r.axeWcagRules.critical, r.axeWcagRules.serious, r.axeWcagRules.moderate, r.axeWcagRules.minor,
-    sum(r.axeWcagNodes), r.axeWcagNodes.critical, r.axeWcagNodes.serious, r.axeWcagNodes.moderate, r.axeWcagNodes.minor,
+    mobileRules(r), sum(r.axeWcagNodes), r.axeWcagNodes.critical, r.axeWcagNodes.serious, r.axeWcagNodes.moderate, r.axeWcagNodes.minor,
     r.axeWcagRuleList.slice(0, 5).map((x) => `${x.rule}:${x.nodes}`).join(' '), r.axeBestPracticeRules,
     r.ibm?.ran ?? null, r.ibm?.issues ?? null, r.ibm?.confirmedNodes ?? null, r.ibm?.ibmOnlyWcagRules ?? null,
     r.needsReviewRules, r.needsReviewNodes,
@@ -64,6 +67,7 @@ function groupStats(group: readonly SiteResult[]) {
     sites: group.length,
     withAxeWcagViolations: withViolations.length,
     withAxeWcagViolationsPct: pct(withViolations.length, group.length),
+    withAxeWcagViolationsOnMobile: group.filter((s) => mobileRules(s) > 0).length,
     withCriticalOrSerious: withSerious.length,
     withCriticalOrSeriousPct: pct(withSerious.length, group.length),
     withIbmConfirmed: group.filter((s) => (s.ibm?.confirmedNodes ?? 0) > 0).length,
