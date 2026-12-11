@@ -164,8 +164,7 @@ export function playwrightStatusFetcher(request: APIRequestContext, throttle: Th
 
 /** Tarayıcıda çalışır (page.evaluate); dış değişken kullanmaz. */
 function readStatementLinks(max: number): StatementLinkCandidate[] {
-  const footerOf = (el: Element): boolean =>
-    el.closest('footer, [role="contentinfo"], [id*="footer" i], [class*="footer" i]') !== null;
+  // No named inner functions here: tsx/esbuild wraps them in __name(), which does not exist in the page.
   return Array.from(document.querySelectorAll('a[href]'))
     .slice(0, max)
     .map((a) => ({
@@ -173,7 +172,7 @@ function readStatementLinks(max: number): StatementLinkCandidate[] {
       text: (a.textContent ?? '').slice(0, 200),
       ariaLabel: a.getAttribute('aria-label') ?? '',
       title: a.getAttribute('title') ?? '',
-      inFooter: footerOf(a),
+      inFooter: a.closest('footer, [role="contentinfo"], [id*="footer" i], [class*="footer" i]') !== null,
     }));
 }
 
