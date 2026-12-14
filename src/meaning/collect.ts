@@ -39,7 +39,7 @@ async function readPage(page: Page): Promise<RawPage> {
         { prefix: 'img', query: 'img', max: maxImages },
         { prefix: 'link', query: 'a[href]', max: maxLinks },
         { prefix: 'text', query: 'main p, article p, section p, label, legend', max: maxTexts },
-        { prefix: 'msg', query: '[role=alert], [aria-invalid=true] ~ *, [class*=error i], [class*=hata i]', max: maxMessages },
+        { prefix: 'msg', query: '[role=alert], [class*=error i], [class*=hata i]', max: maxMessages },
       ];
       const out: Record<string, { id: string; selector: string; text: string; near: string; href: string }[]> = {};
       for (const g of groups) {
@@ -81,10 +81,10 @@ async function readPage(page: Page): Promise<RawPage> {
             node = node.parentElement;
           }
           const box = el.closest('figure, li, article, tr') ?? el.parentElement;
-          const near = ((box as HTMLElement | null)?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
+          const near = ((box as HTMLElement | null)?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 100);
           const id = `${g.prefix}-${list.length}`;
           if (g.prefix === 'img') el.setAttribute(attr, id);
-          list.push({ id, selector: parts.join(' > ').slice(0, 480), text: text.slice(0, g.prefix === 'text' ? 700 : 240), near, href: g.prefix === 'link' ? (el as HTMLAnchorElement).pathname.slice(0, 120) : '' });
+          list.push({ id, selector: parts.join(' > ').slice(0, 480), text: text.slice(0, g.prefix === 'text' ? 700 : 240), near, href: g.prefix === 'link' && /[a-z]{3}/i.test((el as HTMLAnchorElement).pathname) ? `${(el as HTMLAnchorElement).host === location.host ? '' : (el as HTMLAnchorElement).host}${(el as HTMLAnchorElement).pathname}`.slice(0, 120) : '' });
         }
         out[g.prefix] = list;
       }
@@ -175,7 +175,7 @@ export interface FocusWalk {
  * Tab ile gezer. Tuzak: odak, baştaki durağa ya da belgeye dönmeden daha önce geçtiği bir durağa dönüyorsa ve bir tam tur
  * daha aynı yerde kalıyorsa. Açık pencere (dialog) ve gömülü çerçeve sayılmaz: orada dönmek beklenen davranıştır.
  */
-export async function walkFocus(page: Page): Promise<FocusWalk> {
+export async function walkFocus(page: Page, signal?: AbortSignal): Promise<FocusWalk> {
   await page.evaluate(() => {
     (document.activeElement as HTMLElement | null)?.blur();
     window.scrollTo(0, 0);
@@ -183,6 +183,7 @@ export async function walkFocus(page: Page): Promise<FocusWalk> {
   const stops: Stop[] = [];
   const asStop = (s: Stop, i: number): FocusStop => ({ id: `tab-${i}`, selector: s.selector, role: s.role, name: s.name, x: s.x, y: s.y });
   for (let i = 0; i < MAX_TABS; i += 1) {
+    signal?.throwIfAborted();
     await page.keyboard.press('Tab');
     const s = await activeStop(page, stops.length);
     if (s.seen === -1 || s.seen === 0 && stops.length > 0) break;
@@ -205,19 +206,21 @@ export async function walkFocus(page: Page): Promise<FocusWalk> {
   return { stops: stops.map(asStop), trap: null };
 }
 
-export async function collectEvidence(page: Page): Promise<MeaningEvidence> {
+/** `signal`: süre dolunca tuşa basmayı ve görüntü almayı bırakır (sonraki sayfaya karışmasın). */
+export async function collectEvidence(page: Page, signal?: AbortSignal): Promise<MeaningEvidence> {
   const raw = await readPage(page);
   const cdp = await page.context().newCDPSession(page);
   const images: ImageEvidence[] = [];
   try {
     for (const item of raw.images) {
+      signal?.throwIfAborted();
       const image = await captureImage(page, cdp, item).catch(() => null);
       if (image) images.push(image);
     }
   } finally {
     await cdp.detach().catch(() => undefined);
   }
-  const walk = await walkFocus(page);
+  const walk = await walkFocus(page, signal);
   const texts = (list: readonly RawItem[]): TextEvidence[] => list.map(({ id, selector, text, near, href }) => ({ id, selector, text, near, ...(href ? { href } : {}) }));
   return { url: page.url(), lang: raw.lang, title: raw.title, images, links: texts(raw.links), texts: texts(raw.texts), messages: texts(raw.messages), focus: walk.stops, trap: walk.trap };
 }

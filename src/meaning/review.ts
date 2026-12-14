@@ -1,29 +1,35 @@
 import type { Page } from 'playwright';
 import { errorMessage, log } from '../log.js';
 import type { ShotFile } from '../shot-math.js';
-import { claudeClient } from './auth.js';
+import { claudeClient, forgetIdentity } from './auth.js';
 import { collectEvidence } from './collect.js';
 import { judge } from './judge.js';
 import { disabledReview, type MeaningEvidence, type MeaningReview } from './types.js';
 
 /**
  * Tarama akışındaki anlam kontrolü: ana sayfa taranırken kanıt alınır, Claude hız ölçümüyle aynı anda düşünür (taramayı
- * uzatmaz). Hiçbir hata taramayı düşürmez.
+ * uzatmaz). Hiçbir hata taramayı düşürmez; süre dolunca istek kesilir ve o ana kadarki maliyet yine kaydedilir.
  */
 
 export const COLLECT_MAX_MS = 10_000;
-/** İki isteğin toplam üst sınırı; aşılırsa sonuç beklenmez. */
-export const JUDGE_MAX_MS = 75_000;
+/** İki isteğin toplam üst sınırı. */
+export const JUDGE_MAX_MS = 60_000;
+/** Tarama bittikten sonra en çok bu kadar beklenir: runner'ın site payının (SITE_GRACE_MS, 45 sn) altında kalmalı. */
+export const RESULT_WAIT_MS = 20_000;
 
 export interface MeaningOutcome {
   readonly review: MeaningReview;
   readonly shots: readonly ShotFile[];
 }
-export type Judge = (evidence: MeaningEvidence) => Promise<MeaningReview>;
+export type Judge = (evidence: MeaningEvidence, signal: AbortSignal) => Promise<MeaningReview>;
 
-export const defaultJudge: Judge = async (evidence) => {
-  const client = await claudeClient();
-  return client ? judge(evidence, { client, model: process.env.AI_REVIEW_MODEL?.trim() || undefined }) : disabledReview('Claude erişimi yok');
+export const defaultJudge: Judge = async (evidence, signal) => {
+  try {
+    const client = await claudeClient();
+    return client ? await judge(evidence, { client, signal, model: process.env.AI_REVIEW_MODEL?.trim() || undefined }) : disabledReview('Claude erişimi yok');
+  } finally {
+    await forgetIdentity().catch(() => undefined);
+  }
 };
 
 const skipped = (note: string): MeaningOutcome => ({ review: { ...disabledReview(note), status: 'skipped' }, shots: [] });
@@ -42,14 +48,17 @@ export interface MeaningRun {
   readonly result: () => Promise<MeaningOutcome>;
 }
 
-export function startMeaning(enabled: boolean, ask: Judge = defaultJudge, collect: (page: Page) => Promise<MeaningEvidence> = collectEvidence): MeaningRun {
+export function startMeaning(enabled: boolean, ask: Judge = defaultJudge, collect: (page: Page, signal: AbortSignal) => Promise<MeaningEvidence> = collectEvidence): MeaningRun {
   let pending: Promise<MeaningOutcome> | null = null;
+  const stop = new AbortController();
+  const settled = async (): Promise<MeaningOutcome> =>
+    enabled ? ((await pending) ?? skipped('Ana sayfa taranamadı')) : { review: disabledReview('Kapalı'), shots: [] };
   return {
     onHome: async (page) => {
       if (!enabled || pending) return;
       try {
-        const evidence = await within(collect(page), COLLECT_MAX_MS);
-        pending = within(ask(evidence), JUDGE_MAX_MS).then(
+        const evidence = await within(collect(page, AbortSignal.timeout(COLLECT_MAX_MS)), COLLECT_MAX_MS + 1_000);
+        pending = ask(evidence, AbortSignal.any([stop.signal, AbortSignal.timeout(JUDGE_MAX_MS)])).then(
           (review) => ({ review, shots: altShots(review, evidence) }),
           (err: unknown) => skipped(errorMessage(err).slice(0, 120)),
         );
@@ -59,7 +68,8 @@ export function startMeaning(enabled: boolean, ask: Judge = defaultJudge, collec
       }
     },
     result: async () => {
-      const out = enabled ? await (pending ?? skipped('Ana sayfa taranamadı')) : { review: disabledReview('Kapalı'), shots: [] };
+      const timer = setTimeout(() => stop.abort(), RESULT_WAIT_MS);
+      const out = await settled().finally(() => clearTimeout(timer));
       const r = out.review;
       if (enabled) log.info(`[anlam] ${r.status}${r.note ? ` (${r.note})` : ''}: ${r.checked} öğe, ${r.items.length} bulgu, $${r.costUsd}`);
       return out;

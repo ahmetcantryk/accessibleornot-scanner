@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
@@ -13,6 +13,11 @@ import { z } from 'zod';
 const AUDIENCE = 'https://api.anthropic.com';
 const TokenSchema = z.object({ value: z.string().min(1) });
 
+const tokenFile = (env: NodeJS.ProcessEnv): string => path.join(env.RUNNER_TEMP ?? tmpdir(), 'aon-identity-token');
+
+/** Kimlik belgesi işi bitince diskte kalmaz. */
+export const forgetIdentity = (env: NodeJS.ProcessEnv = process.env): Promise<void> => rm(tokenFile(env), { force: true });
+
 export async function claudeClient(env: NodeJS.ProcessEnv = process.env): Promise<Anthropic | null> {
   if (env.ANTHROPIC_API_KEY?.trim()) return new Anthropic();
   const url = env.ACTIONS_ID_TOKEN_REQUEST_URL;
@@ -21,7 +26,7 @@ export async function claudeClient(env: NodeJS.ProcessEnv = process.env): Promis
   const res = await fetch(`${url}&audience=${encodeURIComponent(AUDIENCE)}`, { headers: { authorization: `Bearer ${bearer}` }, signal: AbortSignal.timeout(10_000) });
   if (!res.ok) throw new Error(`GitHub kimlik belgesi alınamadı: HTTP ${res.status}`);
   const { value } = TokenSchema.parse(await res.json());
-  const file = path.join(env.RUNNER_TEMP ?? tmpdir(), 'aon-identity-token');
+  const file = tokenFile(env);
   await writeFile(file, value, { mode: 0o600 });
   env.ANTHROPIC_IDENTITY_TOKEN_FILE = file;
   return new Anthropic();

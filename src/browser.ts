@@ -13,6 +13,15 @@ export interface LaunchOptions {
 }
 
 /**
+ * Tarayıcı süreci yabancı sayfaları çalıştırır: runner belirteci, GitHub kimlik isteği ve Anthropic ayarları gibi ortam
+ * değişkenleri ona geçmez.
+ */
+export function browserEnv(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const secret = /TOKEN|SECRET|PASSWORD|_KEY$|^ACTIONS_|^ANTHROPIC_|^API_BASE$/i;
+  return Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined && !secret.test(e[0])));
+}
+
+/**
  * channel 'chromium': tam Chromium'un yeni headless kipi. Playwright'ın varsayılan "headless shell"
  * yapısı bazı CDN'lerde (ör. Akamai, lcw.com) bağlantı düzeyinde kesiliyor; tam yapı aynı bot UA'sıyla açılıyor.
  */
@@ -20,6 +29,7 @@ export async function launchBrowser(options: LaunchOptions = { disableHttp2: fal
   return chromium.launch({
     channel: 'chromium',
     headless: true,
+    env: browserEnv(),
     args: [
       ...(options.disableHttp2 ? ['--disable-http2'] : []),
       ...(options.debugPort ? [`--remote-debugging-port=${options.debugPort}`, '--remote-debugging-address=127.0.0.1'] : []),
