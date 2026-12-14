@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -9,7 +9,7 @@ import { judge } from '../../src/meaning/judge.js';
 
 /**
  * Anlam kontrolünün ölçümü: cevabı bilinen sayfalarda kaçını bulur, kaç yanlış alarm verir, kaça mal olur.
- * Kullanım: tsx eval/meaning/run.ts [--runs 3] [--models claude-haiku-5-5:medium,...] [--collect] [url ...]
+ * Kullanım: tsx eval/meaning/run.ts [--runs 3] [--models claude-haiku-5-5:medium,...] [--collect] [--dump dizin] [url ...]
  */
 
 const EXPECTED: Readonly<Record<string, readonly string[]>> = {
@@ -42,6 +42,10 @@ const pages = await Promise.all(
     const started = Date.now();
     const evidence = await collectEvidence(page);
     console.log(`${p.name}: ${evidence.images.length} görsel, ${evidence.links.length} bağlantı, ${evidence.texts.length} metin, ${evidence.messages.length} mesaj, ${evidence.focus.length} durak, tuzak ${evidence.trap?.selector ?? 'yok'}, ${Date.now() - started} ms`);
+    if (args.includes('--dump')) {
+      await mkdir(opt('dump', ''), { recursive: true });
+      for (const i of evidence.images) await writeFile(path.join(opt('dump', ''), `${new URL(p.url).host.replace(/\W/g, '-')}-${path.basename(new URL(p.url).pathname)}-${i.id}.jpg`), i.jpeg);
+    }
     return { ...p, evidence };
   }),
 );

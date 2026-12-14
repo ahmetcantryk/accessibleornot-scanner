@@ -22,6 +22,8 @@ export interface TextEvidence {
   readonly selector: string;
   readonly text: string;
   readonly near: string;
+  /** Yalnız bağlantı: gittiği adresin yolu (metni uydurmamak için). */
+  readonly href?: string;
 }
 export interface FocusStop {
   readonly id: string;

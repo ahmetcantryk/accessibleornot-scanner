@@ -21,6 +21,7 @@ interface RawItem {
   readonly selector: string;
   readonly text: string;
   readonly near: string;
+  readonly href: string;
 }
 interface RawPage {
   readonly lang: string;
@@ -40,9 +41,9 @@ async function readPage(page: Page): Promise<RawPage> {
         { prefix: 'text', query: 'main p, article p, section p, label, legend', max: maxTexts },
         { prefix: 'msg', query: '[role=alert], [aria-invalid=true] ~ *, [class*=error i], [class*=hata i]', max: maxMessages },
       ];
-      const out: Record<string, { id: string; selector: string; text: string; near: string }[]> = {};
+      const out: Record<string, { id: string; selector: string; text: string; near: string; href: string }[]> = {};
       for (const g of groups) {
-        const list: { id: string; selector: string; text: string; near: string }[] = [];
+        const list: { id: string; selector: string; text: string; near: string; href: string }[] = [];
         const seen = new Set<string>();
         for (const el of document.querySelectorAll<HTMLElement>(g.query)) {
           if (list.length >= g.max) break;
@@ -83,7 +84,7 @@ async function readPage(page: Page): Promise<RawPage> {
           const near = ((box as HTMLElement | null)?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
           const id = `${g.prefix}-${list.length}`;
           if (g.prefix === 'img') el.setAttribute(attr, id);
-          list.push({ id, selector: parts.join(' > ').slice(0, 480), text: text.slice(0, g.prefix === 'text' ? 700 : 240), near });
+          list.push({ id, selector: parts.join(' > ').slice(0, 480), text: text.slice(0, g.prefix === 'text' ? 700 : 240), near, href: g.prefix === 'link' ? (el as HTMLAnchorElement).pathname.slice(0, 120) : '' });
         }
         out[g.prefix] = list;
       }
@@ -96,14 +97,23 @@ async function readPage(page: Page): Promise<RawPage> {
 async function captureImage(page: Page, cdp: CDPSession, raw: RawItem): Promise<ImageEvidence | null> {
   const loc = page.locator(`[${ATTR}="${raw.id}"]`);
   await loc.scrollIntoViewIfNeeded({ timeout: IMAGE_TIMEOUT_MS });
-  const box = await loc.evaluate((el) => {
+  // Tembel yüklenen görsel çizilmeden çekilirse boş çıkar ve alt metin yanlış sanılır: çözülmesi beklenir.
+  const box = await loc.evaluate(async (el) => {
+    await Promise.race([(el as HTMLImageElement).decode().catch(() => undefined), new Promise((ok) => setTimeout(ok, 1_000))]);
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
     const r = el.getBoundingClientRect();
     return { loaded: (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 1, x: r.x + window.scrollX, y: r.y + window.scrollY, width: r.width, height: r.height };
   });
   if (!box.loaded) return null;
   const scale = Math.min(1, IMAGE_MAX_EDGE / Math.max(box.width, box.height));
-  const shot = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 70, clip: { x: box.x, y: box.y, width: box.width, height: box.height, scale }, captureBeyondViewport: true });
-  return { id: raw.id, selector: raw.selector, alt: raw.text, near: raw.near, jpeg: Buffer.from(shot.data, 'base64') };
+  // Yalnız görselin kendisi: üstüne binen etiket ve düğmeler gizlenir, alt metin onlardan sorumlu değildir.
+  const only = await page.addStyleTag({ content: `*{visibility:hidden!important}[${ATTR}="${raw.id}"]{visibility:visible!important;opacity:1!important}` });
+  try {
+    const shot = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 70, clip: { x: box.x, y: box.y, width: box.width, height: box.height, scale }, captureBeyondViewport: true });
+    return { id: raw.id, selector: raw.selector, alt: raw.text, near: raw.near, jpeg: Buffer.from(shot.data, 'base64') };
+  } finally {
+    await only.evaluate((el) => (el as Element).remove()).catch(() => undefined);
+  }
 }
 
 interface Stop extends Omit<FocusStop, 'id'> {
@@ -208,6 +218,6 @@ export async function collectEvidence(page: Page): Promise<MeaningEvidence> {
     await cdp.detach().catch(() => undefined);
   }
   const walk = await walkFocus(page);
-  const texts = (list: readonly RawItem[]): TextEvidence[] => list.map(({ id, selector, text, near }) => ({ id, selector, text, near }));
+  const texts = (list: readonly RawItem[]): TextEvidence[] => list.map(({ id, selector, text, near, href }) => ({ id, selector, text, near, ...(href ? { href } : {}) }));
   return { url: page.url(), lang: raw.lang, title: raw.title, images, links: texts(raw.links), texts: texts(raw.texts), messages: texts(raw.messages), focus: walk.stops, trap: walk.trap };
 }
