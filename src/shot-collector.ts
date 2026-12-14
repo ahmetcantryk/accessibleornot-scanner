@@ -24,8 +24,8 @@ export interface Capturer<P> {
   readonly home: (page: P, viewport: ViewportName, timeoutMs: number) => Promise<Uint8Array | null>;
   /** Hızlı mod: mobil bağlam yok; masaüstü sayfası geçici olarak mobil genişliğe indirilip çekilir. */
   readonly homeResized: (page: P, viewport: ViewportName, timeoutMs: number) => Promise<Uint8Array | null>;
-  /** Öğe kırpması: öğe + kenar boşluğu, kırmızı çerçeve; öğe yok/gizliyse null. */
-  readonly crop: (page: P, selector: string, timeoutMs: number) => Promise<Uint8Array | null>;
+  /** Bulgu kırpması: ilk görünür örnek ortada, örnekler kırmızı çerçeveli; hiçbiri görünmüyorsa null. */
+  readonly crop: (page: P, selectors: readonly string[], timeoutMs: number) => Promise<Uint8Array | null>;
 }
 
 export interface PageShotInput {
@@ -105,12 +105,12 @@ export function createShotCollector<P>(options: ShotCollectorOptions<P>): ShotCo
   const findingTasks = (input: PageShotInput): Task<P>[] => {
     if (findingNames.size >= options.profile.maxFindingShots) return [];
     return input.violations
-      .filter((v) => isScored(v) && !findingNames.has(v.ruleId) && (v.samples[0]?.target ?? '') !== '')
+      .filter((v) => isScored(v) && !findingNames.has(v.ruleId) && v.samples.some((s) => s.target !== ''))
       .toSorted((a, b) => IMPACT_ORDER(a) - IMPACT_ORDER(b))
       .flatMap((v): Task<P>[] => {
         const name = findingShotName(v.ruleId);
-        const selector = v.samples[0]?.target ?? '';
-        return name ? [{ name, kind: 'finding', ruleId: v.ruleId, run: (page, ms) => capturer.crop(page, selector, ms) }] : [];
+        const selectors = v.samples.map((s) => s.target).filter((t) => t !== '');
+        return name ? [{ name, kind: 'finding', ruleId: v.ruleId, run: (page, ms) => capturer.crop(page, selectors, ms) }] : [];
       });
     // Kırpılamayan öğe (gizli, seçici eşleşmiyor) yer kaplamaz: sınır runTask'ta başarılı görüntüyle sayılır.
   };

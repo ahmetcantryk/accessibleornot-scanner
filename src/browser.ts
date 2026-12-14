@@ -33,7 +33,7 @@ export async function launchBrowser(options: LaunchOptions = { disableHttp2: fal
  */
 export interface ContextOptions {
   /**
-   * true döndüğü sürece görsel/medya istekleri engellenmez (yalnız ana sayfa ekran görüntüsü için;
+   * true döndüğü sürece görsel/medya istekleri engellenmez (yalnız ekran görüntüsü alınan taramada;
    * görselsiz ekran görüntüsü kanıt olarak yanıltıcıdır). Varsayılan: hep engelli.
    */
   readonly allowImages?: () => boolean;

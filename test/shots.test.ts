@@ -22,23 +22,22 @@ const TOKEN = 'test-runner-token-0123456789';
 const DESKTOP = { width: 1280, height: 800 };
 const MOBILE = { width: 390, height: 844 };
 
-describe('cropClip: öğe + 24 px, en çok 600×400, görünüm alanına sığar', () => {
-  it('küçük öğe: her yandan 24 px kenar boşluğu', () => {
-    expect(cropClip({ x: 100, y: 200, width: 80, height: 30 }, DESKTOP)).toEqual({ x: 76, y: 176, width: 128, height: 78 });
+describe('cropClip: öğeyi ortalayan 800×450, görünüm alanına sığar', () => {
+  it('küçük öğe ortada', () => {
+    expect(cropClip({ x: 600, y: 385, width: 80, height: 30 }, DESKTOP)).toEqual({ x: 240, y: 175, width: 800, height: 450 });
   });
 
-  it('büyük öğe: 600×400 ile sınırlı, sol üst köşe (kenar boşluğuyla) görünür', () => {
-    expect(cropClip({ x: 300, y: 100, width: 900, height: 700 }, DESKTOP)).toEqual({ x: 276, y: 76, width: 600, height: 400 });
+  it('kırpmadan büyük öğe: sol üst köşe (kenar boşluğuyla) görünür', () => {
+    expect(cropClip({ x: 300, y: 100, width: 900, height: 700 }, DESKTOP)).toEqual({ x: 276, y: 76, width: 800, height: 450 });
   });
 
   it('kenara yapışık öğe: kırpma görünüm alanı dışına taşmaz', () => {
-    expect(cropClip({ x: 0, y: 0, width: 50, height: 20 }, DESKTOP)).toEqual({ x: 0, y: 0, width: 98, height: 68 });
-    expect(cropClip({ x: 1250, y: 780, width: 30, height: 20 }, DESKTOP)).toEqual({ x: 1202, y: 732, width: 78, height: 68 });
+    expect(cropClip({ x: 0, y: 0, width: 50, height: 20 }, DESKTOP)).toEqual({ x: 0, y: 0, width: 800, height: 450 });
+    expect(cropClip({ x: 1250, y: 780, width: 30, height: 20 }, DESKTOP)).toEqual({ x: 480, y: 350, width: 800, height: 450 });
   });
 
   it('mobilde genişlik görünüm alanını aşmaz (390)', () => {
-    const clip = cropClip({ x: 10, y: 300, width: 370, height: 60 }, MOBILE);
-    expect(clip).toEqual({ x: 0, y: 276, width: 390, height: 108 });
+    expect(cropClip({ x: 10, y: 300, width: 370, height: 60 }, MOBILE)).toEqual({ x: 0, y: 105, width: 390, height: 450 });
   });
 
   it('kesirli koordinatlar tam sayıya iner; sonuç hep görünüm içinde', () => {
@@ -81,11 +80,11 @@ describe('boyut merdiveni ve adlar', () => {
     expect(SHOT_NAME_PATTERN.test('home-tablet.jpg')).toBe(false);
   });
 
-  it('SCAN_SHOTS_MAX_MS: varsayılan 20 sn, 0 kapalı, geçersiz değer hata; hızlı mod 3 kırpma', () => {
-    expect(shotsProfile('quick', {})).toEqual({ maxMs: 20_000, maxFindingShots: 3 });
+  it('SCAN_SHOTS_MAX_MS: varsayılan 20 sn, 0 kapalı, geçersiz değer hata; hızlı mod 6 kırpma', () => {
+    expect(shotsProfile('quick', {})).toEqual({ maxMs: 20_000, maxFindingShots: 6 });
     expect(shotsProfile('full', { SCAN_SHOTS_MAX_MS: '' }).maxMs).toBe(20_000);
     expect(shotsProfile('full', { SCAN_SHOTS_MAX_MS: '0' }).maxMs).toBe(0);
-    expect(shotsProfile('full', {}).maxFindingShots).toBeGreaterThan(3);
+    expect(shotsProfile('full', {}).maxFindingShots).toBeGreaterThan(6);
     expect(() => shotsProfile('full', { SCAN_SHOTS_MAX_MS: '-5' })).toThrow(/SCAN_SHOTS_MAX_MS/);
   });
 });
@@ -102,7 +101,7 @@ function fakeCapturer(costs: { home: number; crop: number }) {
   const capturer: Capturer<'page'> = {
     home: (_p, vp, ms) => work(`home:${vp}`, costs.home, ms),
     homeResized: (_p, vp, ms) => work(`resized:${vp}`, costs.home, ms),
-    crop: (_p, selector, ms) => work(`crop:${selector}`, costs.crop, ms),
+    crop: (_p, selectors, ms) => work(`crop:${selectors.join('|')}`, costs.crop, ms),
   };
   return { capturer, calls, now: () => t };
 }
@@ -119,9 +118,9 @@ const VIOLATIONS: RuleViolation[] = [
 ];
 
 describe('görüntü toplayıcısı: süre sınırı ve hızlı mod', () => {
-  it('hızlı mod: ana sayfa (masaüstü + yeniden boyutlu mobil) ve etkiye göre ilk 3 kırpma', async () => {
+  it('hızlı mod: ana sayfa (masaüstü + yeniden boyutlu mobil) ve etkiye göre sınır kadar kırpma', async () => {
     const f = fakeCapturer({ home: 1_000, crop: 300 });
-    const c = createShotCollector({ profile: shotsProfile('quick', {}), viewports: ['desktop'], capturer: f.capturer, now: f.now });
+    const c = createShotCollector({ profile: { maxMs: 20_000, maxFindingShots: 3 }, viewports: ['desktop'], capturer: f.capturer, now: f.now });
     await c.afterPage('page', { isHome: true, viewport: 'desktop', violations: VIOLATIONS });
     await c.afterPage('page', { isHome: false, viewport: 'desktop', violations: [withSample(violation('button-name', 'critical', ['4.1.2']), 'button')] });
     const r = c.result();
@@ -131,6 +130,14 @@ describe('görüntü toplayıcısı: süre sınırı ve hızlı mod', () => {
     expect(r.files.map((x) => x.name)).toHaveLength(5);
     expect(r.files.every((x) => x.contentType === 'image/jpeg')).toBe(true);
     expect(r.skipped).toBe(0);
+  });
+
+  it('kırpmaya bulgunun bütün örnek seçicileri gider (boşlar atılır)', async () => {
+    const f = fakeCapturer({ home: 1, crop: 1 });
+    const c = createShotCollector({ profile: shotsProfile('quick', {}), viewports: ['desktop'], capturer: f.capturer, now: f.now });
+    const samples = ['', '.a', '.b'].map((target) => ({ target, html: '<x>', failureSummary: '' }));
+    await c.afterPage('page', { isHome: false, viewport: 'desktop', violations: [{ ...violation('label', 'critical', ['1.3.1']), samples }] });
+    expect(f.calls).toEqual(['crop:.a|.b']);
   });
 
   it('tam mod: mobil ana sayfa mobil oturumda çekilir (yeniden boyutlandırma yok); aynı kural ikinci kez çekilmez', async () => {

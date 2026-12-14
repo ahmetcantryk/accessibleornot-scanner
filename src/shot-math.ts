@@ -7,10 +7,13 @@ import type { ViewportName } from './types.js';
  * süre bütçesi ve boyut merdiveni. Playwright tarafı shots.ts'te; burası birim testlenir.
  */
 
-/** Öğe çevresinde bırakılan kenar boşluğu (px). */
+/** Öğe çevresinde bırakılan en az kenar boşluğu (px). */
 export const SHOT_MARGIN_PX = 24;
-/** Bulgu kırpmasının en büyük boyutu (CSS px). */
-export const SHOT_CROP_MAX = { width: 600, height: 400 } as const;
+/**
+ * Bulgu kırpması sabit boyda (CSS px, 16:9): öğe ortada, çevresi görünür ki sayfanın neresi olduğu anlaşılsın.
+ * Dar görünümde görünüm genişliğine iner.
+ */
+export const SHOT_CROP_SIZE = { width: 800, height: 450 } as const;
 /** Kırpmalar JPEG; kalite ana sayfa görüntüsünün ilk basamağıyla aynı. */
 export const SHOT_JPEG_QUALITY = 80;
 /** Ana sayfa görüntüsü hedef boyutu; aşan görüntü merdivenin sonraki basamağıyla yeniden alınır. */
@@ -19,8 +22,11 @@ export const HOME_SHOT_TARGET_BYTES = 400_000;
 export const MAX_SHOT_BYTES = 1_000_000;
 /** Site başına ekran görüntüsü süresi varsayılanı (SCAN_SHOTS_MAX_MS). */
 export const DEFAULT_SHOTS_MAX_MS = 20_000;
-/** Hızlı modda en çok bu kadar bulgu kırpması. */
-export const QUICK_FINDING_SHOTS = 3;
+/**
+ * Hızlı modda en çok bu kadar bulgu kırpması. Rapor en kritik 3 bulguyu gösterir ama sıralama bütün sayfalar bitince
+ * belli olur; pay bırakılır ki gösterilen bulgunun görüntüsü bulunsun.
+ */
+export const QUICK_FINDING_SHOTS = 6;
 /** Tam modda üst sınır (yükleme süresi ve depolama için emniyet). */
 export const FULL_FINDING_SHOTS = 40;
 /** Kalan süre bunun altındaysa yeni görüntü denenmez (yarım kalacak işe başlanmaz). */
@@ -89,23 +95,30 @@ export function findingShotName(ruleId: string): string | null {
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
+/** Bir eksende kırpmanın başlangıcı: sığan öğe ortalanır, sığmayanın başı (kenar boşluğuyla) görünür kalır. */
+function clipStart(pos: number, size: number, clip: number, viewport: number, margin: number): number {
+  const start = size + 2 * margin <= clip ? pos + size / 2 - clip / 2 : pos - margin;
+  return Math.floor(clamp(start, 0, viewport - clip));
+}
+
 /**
- * Öğe kırpması: öğe + kenar boşluğu, en çok SHOT_CROP_MAX, görünüm alanına sığdırılır.
- * Öğe sınırdan büyükse sol üst köşesi (kenar boşluğuyla) görünür kalır. Koordinatlar görünüm alanına göredir.
+ * Öğe kırpması: öğeyi ortalayan SHOT_CROP_SIZE alanı, görünüm alanına sığdırılır. Koordinatlar görünüm alanına göredir.
  * Öğe boyutsuz ya da tamamen görünüm dışındaysa null.
  */
-export function cropClip(el: Rect, viewport: Size, margin: number = SHOT_MARGIN_PX, max: Size = SHOT_CROP_MAX): Rect | null {
+export function cropClip(el: Rect, viewport: Size, margin: number = SHOT_MARGIN_PX, size: Size = SHOT_CROP_SIZE): Rect | null {
   const values = [el.x, el.y, el.width, el.height, viewport.width, viewport.height];
   if (values.some((v) => !Number.isFinite(v))) return null;
   if (el.width <= 0 || el.height <= 0 || viewport.width < 1 || viewport.height < 1) return null;
   const offscreen = el.x + el.width <= 0 || el.y + el.height <= 0 || el.x >= viewport.width || el.y >= viewport.height;
   if (offscreen) return null;
-  const width = Math.floor(Math.min(el.width + 2 * margin, max.width, viewport.width));
-  const height = Math.floor(Math.min(el.height + 2 * margin, max.height, viewport.height));
-  if (width < 1 || height < 1) return null;
-  const x = Math.floor(clamp(el.x - margin, 0, viewport.width - width));
-  const y = Math.floor(clamp(el.y - margin, 0, viewport.height - height));
-  return { x, y, width, height };
+  const width = Math.floor(Math.min(size.width, viewport.width));
+  const height = Math.floor(Math.min(size.height, viewport.height));
+  return {
+    x: clipStart(el.x, el.width, width, viewport.width, margin),
+    y: clipStart(el.y, el.height, height, viewport.height, margin),
+    width,
+    height,
+  };
 }
 
 /** Bayt sınırı merdiveni: hedefe ilk sığan basamak; hiçbiri sığmazsa yükleme sınırındaki son basamak, o da yoksa null. */
@@ -159,7 +172,7 @@ export interface ShotsProfile {
 
 const ShotsEnvSchema = z.coerce.number().int().min(0).max(120_000).default(DEFAULT_SHOTS_MAX_MS);
 
-/** SCAN_SHOTS_MAX_MS (0 = kapalı); geçersiz değer açık hata verir. Hızlı modda en çok 3 bulgu kırpması. */
+/** SCAN_SHOTS_MAX_MS (0 = kapalı); geçersiz değer açık hata verir. Hızlı modda en çok QUICK_FINDING_SHOTS bulgu kırpması. */
 export function shotsProfile(mode: ScanMode, env: Readonly<Record<string, string | undefined>> = process.env): ShotsProfile {
   const raw = env.SCAN_SHOTS_MAX_MS;
   const parsed = ShotsEnvSchema.safeParse(raw === undefined || raw.trim() === '' ? undefined : raw);

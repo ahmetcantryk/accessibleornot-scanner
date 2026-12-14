@@ -6,11 +6,12 @@ import type { ViewportName } from './types.js';
 
 /**
  * Playwright ile görüntü çekimi. Ana sayfa: tam sayfa (yükseklik merdivenle sınırlı), JPEG.
- * Bulgu: öğe merkeze kaydırılır, üstüne kırmızı çerçeve (fixed, tıklanamaz) çizilir, öğe + 24 px kırpılır, çerçeve kaldırılır.
+ * Bulgu: ilk görünür örnek öğe merkeze kaydırılır, o ve görünümdeki diğer örnekler kırmızıyla çerçevelenir (fixed,
+ * tıklanamaz), çevresiyle birlikte kırpılır, çerçeveler kaldırılır.
  * Sayfanın DOM'una yalnız geçici çerçeve eklenir; tarama bittikten sonra çalışır, axe sonucunu etkilemez.
  */
 
-const FRAME_ID = '__aon_shot_frame';
+const FRAME_ATTR = 'data-aon-shot-frame';
 /** Yeniden boyutlandırma sonrası yerleşim için kısa bekleme. */
 const RESIZE_SETTLE_MS = 400;
 
@@ -47,64 +48,96 @@ interface FramedElement {
   readonly viewport: { readonly width: number; readonly height: number };
 }
 
-/** Öğeyi bulur, merkeze kaydırır, çerçeveyi çizer; öğe yok/boyutsuzsa null. Geçersiz seçici de null. */
-async function frameElement(page: Page, selector: string): Promise<FramedElement | null> {
+/**
+ * Örneklerden ilk görünür olanı ortalar ve görünümdeki bütün örnekleri çerçeveler; görünür örnek yoksa null.
+ * Geçersiz seçici atlanır. Not: evaluate içinde adlandırılmış işlev yok (tsx __name yardımcısı sayfada tanımsız).
+ */
+async function frameElements(page: Page, selectors: readonly string[]): Promise<FramedElement | null> {
   return page.evaluate(
-    ({ selector, frameId }) => {
-      let el: Element | null = null;
-      try {
-        el = document.querySelector(selector);
-      } catch {
-        return null;
+    ({ selectors, attr }) => {
+      const els: Element[] = [];
+      for (const selector of selectors) {
+        try {
+          const el = document.querySelector(selector);
+          if (el && !els.includes(el) && el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) els.push(el);
+        } catch {
+          // Geçersiz seçici (ör. gölge DOM hedefi): sıradaki örnek denenir.
+        }
       }
-      if (!el) return null;
-      // Görünümden uzun öğe üstten hizalanır (sol üst köşe kırpmada kalsın); diğerleri ortalanır.
-      const tall = el.getBoundingClientRect().height > window.innerHeight * 0.8;
-      el.scrollIntoView({ block: tall ? 'start' : 'center', inline: 'nearest', behavior: 'instant' });
-      const r = el.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0) return null;
-      document.getElementById(frameId)?.remove();
-      const frame = document.createElement('div');
-      frame.id = frameId;
-      frame.setAttribute('aria-hidden', 'true');
-      // Çerçeve görünüm alanına sıkıştırılır: kenara dayalı ya da taşan öğede de kenarlar görünür kalır.
-      const left = Math.max(r.left - 3, 0);
-      const top = Math.max(r.top - 3, 0);
-      const right = Math.min(r.right + 3, window.innerWidth);
-      const bottom = Math.min(r.bottom + 3, window.innerHeight);
-      Object.assign(frame.style, {
-        position: 'fixed',
-        left: `${left}px`,
-        top: `${top}px`,
-        width: `${Math.max(right - left, 6)}px`,
-        height: `${Math.max(bottom - top, 6)}px`,
-        border: '3px solid #e00000',
-        boxSizing: 'border-box',
-        background: 'transparent',
-        zIndex: '2147483647',
-        pointerEvents: 'none',
-        margin: '0',
-        padding: '0',
-      });
-      document.documentElement.appendChild(frame);
-      return { rect: { x: r.left, y: r.top, width: r.width, height: r.height }, viewport: { width: window.innerWidth, height: window.innerHeight } };
+      let target: Element | null = null;
+      let targetInside = false;
+      for (const el of els) {
+        // Görünümden uzun öğe üstten hizalanır (sol üst köşe kırpmada kalsın); diğerleri ortalanır.
+        const tall = el.getBoundingClientRect().height > window.innerHeight * 0.5;
+        el.scrollIntoView({ block: tall ? 'start' : 'center', inline: 'nearest', behavior: 'instant' });
+        const r = el.getBoundingClientRect();
+        const inView = r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < window.innerWidth && r.top < window.innerHeight;
+        // Kenarda solan kaydırıcı öğesi yerine, varsa görünümün içinde kalan örnek seçilir.
+        const inside = r.left >= window.innerWidth * 0.05 && r.right <= window.innerWidth * 0.95;
+        if (inView && (!target || (inside && !targetInside))) {
+          target = el;
+          targetInside = inside;
+        }
+        if (targetInside) break;
+      }
+      if (!target) return null;
+      const tallTarget = target.getBoundingClientRect().height > window.innerHeight * 0.5;
+      target.scrollIntoView({ block: tallTarget ? 'start' : 'center', inline: 'nearest', behavior: 'instant' });
+      const main = target.getBoundingClientRect();
+      for (const old of document.querySelectorAll(`[${attr}]`)) old.remove();
+      for (const el of els) {
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        // Çerçeve görünüm alanına sıkıştırılır: kenara dayalı ya da taşan öğede de kenarlar görünür kalır.
+        const left = Math.max(r.left - 8, 2);
+        const top = Math.max(r.top - 8, 2);
+        const right = Math.min(r.right + 8, window.innerWidth - 2);
+        const bottom = Math.min(r.bottom + 8, window.innerHeight - 2);
+        if (right <= left || bottom <= top) continue;
+        const frame = document.createElement('div');
+        frame.setAttribute(attr, '');
+        frame.setAttribute('aria-hidden', 'true');
+        Object.assign(frame.style, {
+          position: 'fixed',
+          left: `${left}px`,
+          top: `${top}px`,
+          width: `${right - left}px`,
+          height: `${bottom - top}px`,
+          border: '4px solid #e00000',
+          borderRadius: '10px',
+          // Beyaz dış çizgi: kırmızı ya da koyu zeminde de seçilir.
+          boxShadow: '0 0 0 2px #ffffff',
+          boxSizing: 'border-box',
+          background: 'transparent',
+          zIndex: '2147483647',
+          pointerEvents: 'none',
+          margin: '0',
+          padding: '0',
+        });
+        document.documentElement.appendChild(frame);
+      }
+      return { rect: { x: main.left, y: main.top, width: main.width, height: main.height }, viewport: { width: window.innerWidth, height: window.innerHeight } };
     },
-    { selector, frameId: FRAME_ID },
+    { selectors: [...selectors], attr: FRAME_ATTR },
   );
 }
 
-const removeFrame = (page: Page): Promise<void> =>
-  page.evaluate((frameId) => document.getElementById(frameId)?.remove(), FRAME_ID).catch(() => undefined);
+const removeFrames = (page: Page): Promise<void> =>
+  page
+    .evaluate((attr) => {
+      for (const el of document.querySelectorAll(`[${attr}]`)) el.remove();
+    }, FRAME_ATTR)
+    .catch(() => undefined);
 
-async function crop(page: Page, selector: string, timeoutMs: number): Promise<Uint8Array | null> {
-  const framed = await frameElement(page, selector);
+async function crop(page: Page, selectors: readonly string[], timeoutMs: number): Promise<Uint8Array | null> {
+  const framed = await frameElements(page, selectors);
   if (!framed) return null;
   try {
     const clip = cropClip(framed.rect, framed.viewport);
     if (!clip) return null;
     return await page.screenshot({ ...SCREENSHOT_BASE, quality: SHOT_JPEG_QUALITY, clip, timeout: timeoutMs });
   } finally {
-    await removeFrame(page);
+    await removeFrames(page);
   }
 }
 

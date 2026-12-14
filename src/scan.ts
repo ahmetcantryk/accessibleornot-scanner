@@ -232,7 +232,7 @@ const ibmNote = (runs: EngineRuns): string => {
 export async function scanPages(browser: Browser, candidates: readonly PageCandidate[], throttle: Throttle, options: ScanPagesOptions): Promise<ScanLoopResult> {
   const shots = options.shots ?? null;
   const scanWithShots = async (page: Page, candidate: PageCandidate, viewport: ViewportName, state: { imagesAllowed: boolean }): Promise<PageScan | null> => {
-    state.imagesAllowed = shots !== null && candidate.source === 'home';
+    state.imagesAllowed = shots !== null;
     try {
       const scan = await scanOne(page, candidate, viewport, throttle, options.budget, options.engines ?? DEFAULT_ENGINES);
       // Görüntü yalnız taranan sayfada alınır; süresi de yalnız ona eklenir.
@@ -245,7 +245,7 @@ export async function scanPages(browser: Browser, candidates: readonly PageCandi
     }
   };
   const openViewport = async (viewport: ViewportName): Promise<ViewportSession> => {
-    // Görseller yalnız ana sayfa (ekran görüntüsü alınacaksa) yüklenirken ve çekilirken serbest.
+    // Görseller yalnız ekran görüntüsü alınacaksa yüklenir: bulgu kırpması görselsiz sayfada yanıltıcı olur.
     const state = { imagesAllowed: false };
     const context = await createContext(browser, viewport, { allowImages: () => state.imagesAllowed });
     const page = await context.newPage();
