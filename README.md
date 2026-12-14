@@ -30,3 +30,7 @@ pnpm scan https://example.com --home-only   # home page only (desktop + mobile, 
 ```
 
 Internal design notes (Turkish): [docs-README.tr.md](docs-README.tr.md). Third-party notices: [NOTICE](NOTICE).
+
+## License
+
+[MIT](LICENSE). The engines it uses keep their own licenses, see [NOTICE](NOTICE).

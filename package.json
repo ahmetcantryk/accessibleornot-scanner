@@ -2,6 +2,7 @@
   "name": "accessibleornot-scanner",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "AccessibleOrNot tarama motoru PoC: şablon keşfi + axe-core + öncelik puanı",
   "scripts": {
