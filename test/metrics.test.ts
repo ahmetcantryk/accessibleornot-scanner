@@ -13,7 +13,7 @@ import {
   type ReportMetrics,
 } from '../src/metrics.js';
 import { buildReport, renderMarkdown } from '../src/report.js';
-import { envLimits, metricsDisabledNote, metricsEnabled, QUICK_METRICS_NOTE, scanProfile, totalMaxMs, withMaxMs } from '../src/scan-limits.js';
+import { envLimits, metricsDisabledNote, metricsEnabled, scanProfile, totalMaxMs, withMaxMs } from '../src/scan-limits.js';
 import { DEFAULT_SCAN_LIMITS, jobProfile } from '../src/runner-core.js';
 import type { PageCandidate, PageScan, RuleViolation } from '../src/types.js';
 import { fakeDiscovery, pageScan, violation } from './fixtures.js';
@@ -180,11 +180,12 @@ describe('runner süresi daralınca', () => {
 });
 
 describe('profil ve ortam', () => {
-  it('hızlı modda metrik kapalı (notlu); tam mod en çok 5 sayfa, ayrı 120 sn bütçe; SCAN_METRICS=0 kapatır', () => {
+  it('hızlı modda yalnız ana sayfa, en çok 60 sn; tam mod en çok 5 sayfa, ayrı 120 sn bütçe; SCAN_METRICS=0 kapatır', () => {
     const quick = scanProfile('quick', DEFAULT_SCAN_LIMITS);
-    expect(quick).toMatchObject({ metricsPages: 0, metricsMaxMs: 0 });
-    expect(metricsDisabledNote(quick, {})).toBe(QUICK_METRICS_NOTE);
-    expect(QUICK_METRICS_NOTE).toBe('Performans ve SEO metrikleri gelişmiş taramada');
+    expect(quick).toMatchObject({ maxMs: 60_000, metricsPages: 1, metricsMaxMs: 60_000 });
+    expect(metricsDisabledNote(quick, {})).toBeNull();
+    expect(metricsDisabledNote(quick, { SCAN_METRICS: '0' })).toBe('Metrik ölçümü kapalı.');
+    expect(scanProfile('quick', envLimits({ SCAN_METRICS_MAX_MS: '0' })).metricsMaxMs).toBe(0);
     const full = scanProfile('full', DEFAULT_SCAN_LIMITS);
     expect(full).toMatchObject({ maxMs: 360_000, metricsPages: 5, metricsMaxMs: 120_000 });
     expect(totalMaxMs(full)).toBe(480_000);

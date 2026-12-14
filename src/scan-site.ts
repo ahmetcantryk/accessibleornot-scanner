@@ -136,13 +136,14 @@ async function collectMetrics(port: number | null, candidates: readonly PageCand
   if (port === null || disabledNote !== null) return disabledMetrics(LIGHTHOUSE_ENGINE, disabledNote ?? 'Metrik ölçümü kapalı.');
   const targets = selectMetricTargets(candidates, scans, ctx.profile.metricsPages);
   if (targets.length === 0) return disabledMetrics(LIGHTHOUSE_ENGINE, 'Ölçülecek taranmış sayfa yok.');
+  const scanned = scans.length;
   // Oturum ilk ölçümde açılır (Lighthouse içe aktarımı ~3 sn); bütçe yetmezse hiç açılmaz.
   const lazy: { session: Promise<MetricsSession> | null } = { session: null };
   const measure = async (pageUrl: string, timeoutMs: number) => {
+    ctx.emit('finishing', scanned, scanned, pageUrl); // bekleme ekranı "hız ölçülüyor" adımına ölçüm başlarken geçsin
     lazy.session ??= openLighthouseSession(port, ctx.throttle);
     return (await lazy.session).measure(pageUrl, timeoutMs);
   };
-  const scanned = scans.length;
   try {
     const metrics = await runMetricsLoop(targets, {
       measure,

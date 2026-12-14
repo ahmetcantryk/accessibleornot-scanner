@@ -7,7 +7,7 @@ import type { ViewportName } from './types.js';
 /**
  * Tarama modları ve site başına sert sınırlar.
  *   full : tüm şablonlar, masaüstü + mobil, en çok SCAN_MAX_PAGES sayfa×görünüm, en çok SCAN_MAX_MS.
- *   quick: ana sayfa + en çok 2 şablon sayfası, yalnız masaüstü, en çok 60 sn.
+ *   quick: ana sayfa + en çok 2 şablon sayfası, yalnız masaüstü, en çok 60 sn; ardından yalnız ana sayfanın hız ölçümü.
  */
 
 export const SCAN_MODES = ['quick', 'full'] as const;
@@ -17,10 +17,11 @@ export const ScanModeSchema = z.enum(SCAN_MODES);
 
 export const DEFAULT_SCAN_MAX_MS = 6 * 60_000;
 export const DEFAULT_SCAN_MAX_PAGES = 20;
-/** Lighthouse metrikleri için axe taramasından AYRI süre bütçesi (yalnız tam mod; axe'den sonra koşar). */
+/** Lighthouse metrikleri için axe taramasından AYRI süre bütçesi (axe'den sonra koşar; hızlı modda QUICK_METRICS_MAX_MS ile sınırlı). */
 export const DEFAULT_SCAN_METRICS_MAX_MS = 120_000;
-/** Hızlı modda metrik yok; rapordaki "disabled" notu. */
-export const QUICK_METRICS_NOTE = 'Performans ve SEO metrikleri gelişmiş taramada';
+/** Hızlı modda Lighthouse yalnız ana sayfayı ölçer (ücretsiz rapordaki hız ve Google puanı); tek ölçüm genelde 15-40 sn. */
+export const QUICK_METRICS_PAGES = 1;
+export const QUICK_METRICS_MAX_MS = 60_000;
 export const QUICK_MAX_MS = 60_000;
 /** Hızlı modda ana sayfaya ek en fazla şablon sayfası. */
 export const QUICK_TEMPLATE_PAGES = 2;
@@ -36,7 +37,7 @@ export interface ScanProfile {
   readonly maxCategoryHops: number;
   /** Sepet/ödeme yollarını hafif GET ile yokla. */
   readonly probeFunnel: boolean;
-  /** Lighthouse ile ölçülecek en fazla sayfa (full: ana sayfa + şablon başına 1, en çok 5); 0 = kapalı (quick). */
+  /** Lighthouse ile ölçülecek en fazla sayfa (full: ana sayfa + şablon başına 1, en çok 5; quick: yalnız ana sayfa); 0 = kapalı. */
   readonly metricsPages: number;
   /** Metrik aşamasının ayrı süre bütçesi (axe'den sonra başlar); 0 = kapalı. Site toplamı = maxMs + metricsMaxMs. */
   readonly metricsMaxMs: number;
@@ -80,8 +81,8 @@ export function scanProfile(mode: ScanMode, limits: EnvLimits = envLimits(), eng
       perTemplate: 1,
       maxCategoryHops: 1,
       probeFunnel: false,
-      metricsPages: 0,
-      metricsMaxMs: 0,
+      metricsPages: QUICK_METRICS_PAGES,
+      metricsMaxMs: Math.min(QUICK_METRICS_MAX_MS, limits.SCAN_METRICS_MAX_MS),
       engines,
     };
   }
@@ -134,7 +135,6 @@ export function withMaxMs(profile: ScanProfile, ceilingMs: number): ScanProfile 
 
 /** Metrik aşaması koşmayacaksa rapora düşecek not; koşacaksa null. */
 export function metricsDisabledNote(profile: ScanProfile, env: Readonly<Record<string, string | undefined>> = process.env): string | null {
-  if (profile.mode === 'quick') return QUICK_METRICS_NOTE;
   if (!metricsEnabled(env) || profile.metricsPages <= 0) return 'Metrik ölçümü kapalı.';
   if (profile.metricsMaxMs <= 0) return 'Metrik ölçümü için süre bütçesi yok.';
   return null;

@@ -29,8 +29,8 @@ describe('yalnız ana sayfa profili', () => {
     expect(p.metricsMaxMs).toBe(70_000);
   });
 
-  it('quick: tek görünüm, Lighthouse yok', () => {
-    expect(homeOnlyProfile(scanProfile('quick', LIMITS, ['axe']))).toMatchObject({ maxPages: 1, metricsPages: 0 });
+  it('quick: tek görünüm, Lighthouse yalnız ana sayfa', () => {
+    expect(homeOnlyProfile(scanProfile('quick', LIMITS, ['axe']))).toMatchObject({ maxPages: 1, metricsPages: 1 });
   });
 
   it('SCAN_HOME_ONLY yalnız açık değerlerde etkin', () => {

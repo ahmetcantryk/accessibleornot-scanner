@@ -34,9 +34,9 @@ import type { ReportSummary } from './summary.js';
  *        pages: [{url, templateKind, isHome, performance, accessibility, bestPractices, seo, lcpMs, clsScore, tbtMs,
  *                 fcpMs, ttfbMs, transferBytes, requests}]  (puanlar 0-100 tam sayı, süreler ms, CLS 3 hane; ölçülemeyen alan null),
  *        summary: {performance, seo, bestPractices}  (ölçülen sayfaların medyanı; ölçüm yoksa null)}
- *     Yalnız tam modda ölçülür (axe'den sonra, ayrı bütçe SCAN_METRICS_MAX_MS, varsayılan 120 sn); hızlı modda
- *     status "disabled", notes ["Performans ve SEO metrikleri gelişmiş taramada"]. Bütçe biterse "partial"/"skipped";
- *     tarama yine "completed". report.limits.metricsMaxMs: metrik bütçesi (quick 0).
+ *     axe'den sonra, ayrı bütçeyle ölçülür (SCAN_METRICS_MAX_MS, varsayılan 120 sn); hızlı modda yalnız ana sayfa,
+ *     en çok 60 sn (2026-12-14). Bütçe biterse "partial"/"skipped";
+ *     tarama yine "completed". report.limits.metricsMaxMs: metrik bütçesi (quick 60000).
  *   - report.pages[].findings: [{ruleId, impact, category, count, samples: [{selector, html}] (≤3)}] her sayfada var (boş olabilir).
  *   - Boyut sınırında kırpma sırası: needsReview örnekleri -> sayfa örnekleri (pages[].findings/violations/incomplete
  *     samples) -> sayfaların incomplete dizileri -> pages tamamen. metrics ve summary hiç kırpılmaz.
