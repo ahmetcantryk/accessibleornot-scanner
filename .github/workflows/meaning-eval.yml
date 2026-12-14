@@ -1,0 +1,34 @@
+# Measures the meaning check on pages with a known answer key (eval/meaning). Manual only; costs a few cents.
+name: meaning-eval
+on:
+  workflow_dispatch:
+    inputs:
+      args:
+        description: "Arguments for eval/meaning/run.ts"
+        required: false
+        default: "--runs 3"
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Evaluate
+        env:
+          EVAL_ARGS: ${{ inputs.args }}
+        run: pnpm exec tsx eval/meaning/run.ts $EVAL_ARGS
