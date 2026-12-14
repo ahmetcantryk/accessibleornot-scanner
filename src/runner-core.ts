@@ -185,7 +185,7 @@ async function processJob(job: ClaimedJob, ctx: JobContext): Promise<JobResult> 
   try {
     log.info(`[runner] ${job.id} taranıyor (${mode}, ${profile.maxPages} sayfa×görünüm, sınır ${Math.round(profile.maxMs / 1000)} sn + metrik ${Math.round(profile.metricsMaxMs / 1000)} sn): ${target.data} (runner kalan süre ${Math.round(ctx.remainingMs / 1000)} sn)`);
     const hardLimitMs = Math.min(ctx.remainingMs, totalMaxMs(profile) + SITE_GRACE_MS);
-    const scanned = await withTimeout(deps.scanSite(target.data, { profile, onProgress: progress.report, onEvent: progress.event }), hardLimitMs);
+    const scanned = await withTimeout(deps.scanSite(target.data, { aiReview: job.aiReview === true, profile, onProgress: progress.report, onEvent: progress.event }), hardLimitMs);
     await settleProgress(progress);
     // Görüntüler sonuçtan önce (iş hâlâ running); yalnız yüklenen adlar rapora kalır.
     const uploadMs = Math.max(0, Math.min(SHOT_UPLOAD_MAX_MS, ctx.remainingMs - (now() - started) - RESULT_RESERVE_MS / 2));

@@ -209,6 +209,8 @@ export interface ScanPagesOptions {
   readonly engines?: readonly EngineName[];
   /** Görsel kanıt toplayıcısı; yoksa ekran görüntüsü alınmaz (görseller de hep engelli kalır). */
   readonly shots?: ShotCollector<Page> | null;
+  /** Masaüstü ana sayfa tarandıktan sonra, görseller yüklüyken (anlam kontrolünün kanıtı). Taramayı düşürmez. */
+  readonly onHome?: (page: Page) => Promise<void>;
 }
 
 /** Taranan sayfadan görüntü: hata taramayı bozmaz. */
@@ -239,6 +241,7 @@ export async function scanPages(browser: Browser, candidates: readonly PageCandi
       if (!scan || !shots || scan.status !== 'scanned') return scan;
       const shotsStarted = Date.now();
       await collectShots(shots, page, candidate, scan);
+      if (candidate.source === 'home' && viewport === 'desktop') await options.onHome?.(page);
       return withShotsTiming(scan, Date.now() - shotsStarted);
     } finally {
       state.imagesAllowed = false;

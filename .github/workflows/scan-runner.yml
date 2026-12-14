@@ -22,6 +22,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write # Claude'a anahtarsız erişim (Workload Identity Federation); yalnız bu deponun main dalı kabul edilir
 
 env:
   API_BASE: ${{ secrets.API_BASE }}
@@ -35,6 +36,11 @@ env:
   SCAN_METRICS_MAX_MS: "120000"
   SCAN_SHOTS_MAX_MS: "20000" # screenshots are stored by the API (Workers KV)
   SCAN_ENGINES: "axe,ibm"
+  # Anlam kontrolü (src/meaning): kimlik numaraları gizli değildir. Aylık sınır API'de ve Anthropic çalışma alanında.
+  ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+  ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+  ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+  ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
   RUNNER_STATE_DIR: .runner-state
   RUNNER_REPORT_DIR: runner-reports
 

@@ -88,6 +88,9 @@ import type { ReportSummary } from './summary.js';
  *   - report.pages[].timing {waitMs, navMs, consentMs, axeMs, ibmMs, shotsMs, totalMs}: API saklamaz (schemas/scan-extras.ts
  *     pageScanSchema z.object, bilinmeyen alanı atar). Kırılım yalnız runner'ın rapor JSON'unda (Actions artifact,
  *     RUNNER_REPORT_DIR) ve Actions günlüğünde (sayfa satırı + tarama sonu medyan/p90 satırı) kalır.
+ *
+ * Sözleşme eki (2026-12-14, anlam kontrolü): claim'de ops. `aiReview: boolean`; sonuçta report.meaning (meaning/types.ts
+ *   MeaningReview: status, model, costUsd, checked, items, note). costUsd API'de aylık toplanır; sınır dolunca aiReview false.
  */
 
 export const RESULT_STATUS = { completed: 'completed', failed: 'failed' } as const;
@@ -111,6 +114,8 @@ export const ClaimedJobSchema = z.object({
   pagesPerScan: z.number().int().min(1).max(100).optional().catch(undefined),
   /** 1: yalnız masaüstü; 2: + mobil. Yoksa/bozuksa modun görünümleri. */
   viewports: z.number().int().min(1).max(2).optional().catch(undefined),
+  /** Claude ile anlam kontrolü açık mı: API aylık harcamaya bakar. Yoksa kapalı. */
+  aiReview: z.boolean().optional().catch(undefined),
 });
 export type ClaimedJob = z.infer<typeof ClaimedJobSchema>;
 

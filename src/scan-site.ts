@@ -15,6 +15,7 @@ import { BROWSER_CLOSE_MAX_MS, MIN_PAGE_BUDGET_MS, MIN_REQUEST_INTERVAL_MS } fro
 import { discover } from './discover.js';
 import { errorMessage, log } from './log.js';
 import { freePort, LIGHTHOUSE_ENGINE, openLighthouseSession, type MetricsSession } from './lighthouse.js';
+import { startMeaning, type MeaningOutcome } from './meaning/review.js';
 import { disabledMetrics, runMetricsLoop, selectMetricTargets, type ReportMetrics } from './metrics.js';
 import { hostGuard, SsrfBlockedError } from './net-guard.js';
 import { planPages, selectQuick, type PagePlan } from './plan.js';
@@ -40,6 +41,8 @@ import type { DiscoveryResult, PageCandidate, PageScan } from './types.js';
  */
 
 export interface ScanOptions {
+  /** Claude ile anlam kontrolü; varsayılan kapalı. */
+  readonly aiReview?: boolean;
   /** Varsayılan: tam mod, ortamdaki SCAN_MAX_MS / SCAN_MAX_PAGES. */
   readonly profile?: ScanProfile;
   /** İlerleme kalp atışı; hataları çağıranın sorunudur, taramayı etkilemez. */
@@ -65,6 +68,8 @@ type Emit = (stage: ProgressStage, pagesDone: number, pagesTotal: number, curren
 type PageDone = (pagesDone: number, pagesTotal: number, url: string, scan: PageScan) => void;
 
 interface SessionContext {
+  /** Claude ile anlam kontrolü istendi mi (API aylık sınıra göre karar verir). */
+  readonly aiReview: boolean;
   readonly profile: ScanProfile;
   readonly shots: ShotsProfile;
   readonly budget: Budget;
@@ -80,6 +85,7 @@ interface SessionResult {
   readonly metrics: ReportMetrics;
   readonly shots: ShotsResult;
   readonly legal: LegalSignals;
+  readonly meaning: MeaningOutcome;
 }
 
 const NOT_CHECKED_LEGAL: LegalSignals = { accessibilityStatement: NOT_CHECKED_STATEMENT };
@@ -172,6 +178,7 @@ async function runSession(url: string, options: LaunchOptions, ctx: SessionConte
   const { profile, budget, throttle, emit, pageDone } = ctx;
   const debugPort = metricsDisabledNote(profile) === null ? await freePort() : null;
   const browser = await launchBrowser({ ...options, debugPort });
+  const meaning = startMeaning(ctx.aiReview);
   try {
     const context = await createContext(browser, 'desktop');
     const origin = await resolveOrigin(url, context, throttle);
@@ -196,7 +203,7 @@ async function runSession(url: string, options: LaunchOptions, ctx: SessionConte
     discovery.notes.forEach((n) => log.info(`  not: ${n}`));
     if (discovery.homeStatus !== 'ok') {
       const metrics = disabledMetrics(LIGHTHOUSE_ENGINE, metricsDisabledNote(profile) ?? 'Ana sayfa taranamadı.');
-      return { discovery, loop: { ...EMPTY_LOOP, timeLimitHit: budget.expired() }, plan: EMPTY_PLAN, metrics, shots: EMPTY_SHOTS_RESULT, legal };
+      return { discovery, loop: { ...EMPTY_LOOP, timeLimitHit: budget.expired() }, plan: EMPTY_PLAN, metrics, shots: EMPTY_SHOTS_RESULT, legal, meaning: await meaning.result() };
     }
 
     const plan = planFor(discovery, profile);
@@ -211,6 +218,7 @@ async function runSession(url: string, options: LaunchOptions, ctx: SessionConte
       budget,
       onPage: pageDone,
       shots,
+      onHome: meaning.onHome,
     });
     const shotsResult = shots?.result() ?? EMPTY_SHOTS_RESULT;
     logShots(shotsResult);
@@ -220,7 +228,7 @@ async function runSession(url: string, options: LaunchOptions, ctx: SessionConte
       ? [`Sayfa sınırı (${profile.maxPages} sayfa×görünüm): ${plan.candidatesBeforeCap} adaydan ${plan.candidates.length} sayfa, şablonlar arasında sırayla seçildi.`]
       : [];
     const metrics = await collectMetrics(debugPort, plan.candidates, loop.scans, ctx);
-    return { discovery: { ...discovery, selected: plan.candidates, notes: [...discovery.notes, ...capNote] }, loop, plan, metrics, shots: shotsResult, legal };
+    return { discovery: { ...discovery, selected: plan.candidates, notes: [...discovery.notes, ...capNote] }, loop, plan, metrics, shots: shotsResult, legal, meaning: await meaning.result() };
   } finally {
     await closeBrowser(browser);
   }
@@ -284,7 +292,7 @@ export const scanSite: ScanSite = async (url, options = {}) => {
       options.onProgress?.(update);
     }
   };
-  const ctx: SessionContext = { profile, shots: options.shots ?? shotsProfile(profile.mode), budget, throttle: createThrottle(MIN_REQUEST_INTERVAL_MS), emit, pageDone };
+  const ctx: SessionContext = { aiReview: options.aiReview === true, profile, shots: options.shots ?? shotsProfile(profile.mode), budget, throttle: createThrottle(MIN_REQUEST_INTERVAL_MS), emit, pageDone };
   log.info(`Tarama modu: ${profile.mode}, sınır ${Math.round(profile.maxMs / 1000)} sn / ${profile.maxPages} sayfa×görünüm (${profile.viewports.join('+')}), motorlar: ${profile.engines.join('+')}`);
 
   emit('discovering', 0, 0, url);
@@ -304,7 +312,8 @@ export const scanSite: ScanSite = async (url, options = {}) => {
     metrics: result.metrics,
     shots: result.shots.refs,
     legal: result.legal,
+    meaning: result.meaning.review,
   });
   if (report.limits.timeLimitHit) log.warn(`Süre sınırı: ${report.quality.scanned}/${report.quality.pageViewportsPlanned} sayfa×görünüm tarandı (kısmi sonuç).`);
-  return { report, scannable: result.discovery.homeStatus === 'ok', shots: result.shots.files };
+  return { report, scannable: result.discovery.homeStatus === 'ok', shots: [...result.shots.files, ...result.meaning.shots] };
 };

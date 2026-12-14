@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
-import { JUDGED_KINDS, type JudgedKind, type MeaningEvidence, type MeaningItem, type MeaningReview, type TextEvidence } from './types.js';
+import { JUDGED_KINDS, type FocusStop, type JudgedKind, type MeaningEvidence, type MeaningItem, type MeaningReview, type TextEvidence } from './types.js';
 
 /** İki istek: önce bulgu, sonra her bulguyu çürütmeye çalışan ikinci bakış. Yalnız ikisinden de geçen kalır. */
 
@@ -44,7 +44,7 @@ Report a finding only when a person would clearly be misled or stuck. When unsur
 Kinds:
 - alt: the alt text says something different from the picture, is a file name or a filler word ("image", "görsel"), or leaves out information the picture carries (such as text in it) that the nearby text does not give either. An empty alt is right for decoration; report it only when the picture carries information found nowhere nearby. A short but correct alt text is fine.
 - link: the link text gives no idea where it goes, even together with the nearby text (for example "click here" alone). Brand names, menu words and "read more" next to a clear heading are fine.
-- order: the Tab order jumps so that a keyboard user loses their place, for example a control from the footer between two fields of one form. Going down one column and then back up to the top of the next is normal, above all in a footer or menu; so are rows, cards, carousels and a skip link first. Use the id of the stop where the order breaks.
+- order: the Tab order jumps so that a keyboard user loses their place, for example a control from the footer between two fields of one form. Going down one column and then back up to the top of the next is normal, above all in a footer or menu; so are rows, cards, carousels and a skip link first. Only the stops listed in tabJumps can be reported: there the focus goes far away and comes straight back. If tabJumps is empty, there is no finding of this kind.
 - text: a paragraph written in heavy legal, bureaucratic or technical language, or in one very long sentence, so that most adults would have to read it twice to know what it asks of them. Report the worst one, if there is one. The fix is the same content in plain words.
 - message: an error or status message that does not say what is wrong or what to do.
 
@@ -70,9 +70,27 @@ function evidenceBlocks(e: MeaningEvidence, only?: ReadonlySet<string>): Block[]
     links: pick(e.links).map(plain),
     texts: pick(e.texts).map((t) => ({ id: t.id, text: t.text })),
     messages: pick(e.messages).map(plain),
+    tabJumps: orderJumps(e.focus).map((f) => f.id),
     tabOrder: needsOrder ? e.focus.map((f) => [f.id, f.role, f.name, f.x, f.y]) : [],
   };
   return [...images, { type: 'text', text: `<page>${JSON.stringify(data)}</page>\ntabOrder rows are [id, role, name, x, y].` }];
+}
+
+/** Bir durak, iki komşusundan da en az bu kadar uzaktaysa (px) ve komşular birbirine yakınsa odak "gidip dönmüştür". */
+const FAR_PX = 600;
+const NEAR_PX = 400;
+
+/**
+ * Klavye sırasının ölçülebilir kırılmaları: odak uzağa atlayıp geri dönüyor. Sütunlar arası tek yönlü geçiş sayılmaz.
+ * Model yalnız bunlar hakkında karar verir; gerçek sitelerde serbest bırakılınca olağan sütunları hata sanıyordu.
+ */
+export function orderJumps(focus: readonly FocusStop[]): FocusStop[] {
+  return focus.filter((f, i) => {
+    const [prev, next] = [focus[i - 1], focus[i + 1]];
+    if (!prev || !next) return false;
+    const gap = (a: FocusStop, b: FocusStop): number => Math.abs(a.y - b.y);
+    return gap(f, prev) > FAR_PX && gap(f, next) > FAR_PX && gap(prev, next) < NEAR_PX;
+  });
 }
 
 /** Kanıttaki öğe; yoksa null (modelin uydurduğu kimlik atılır). */
@@ -82,7 +100,7 @@ function lookup(e: MeaningEvidence, kind: JudgedKind, id: string): { selector: s
     return i ? { selector: i.selector, evidence: i.alt } : null;
   }
   if (kind === 'order') {
-    const f = e.focus.find((x) => x.id === id);
+    const f = orderJumps(e.focus).find((x) => x.id === id);
     return f ? { selector: f.selector, evidence: f.name } : null;
   }
   const list = kind === 'link' ? e.links : kind === 'text' ? e.texts : e.messages;

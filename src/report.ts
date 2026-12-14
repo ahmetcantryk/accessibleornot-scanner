@@ -15,6 +15,7 @@ import { aggregateFindings, siteScore, summarizeTemplates } from './priority.js'
 import { DEFAULT_SCAN_MAX_MS, DEFAULT_SCAN_MAX_PAGES, DEFAULT_SCAN_MODE, type ScanMode } from './scan-limits.js';
 import type { ShotRefs } from './shot-collector.js';
 import { EMPTY_REPORT_SHOTS, type ReportShots } from './shot-math.js';
+import { disabledReview, type MeaningReview } from './meaning/types.js';
 import { buildSummary, type ReportSummary } from './summary.js';
 import {
   CORE_TEMPLATES,
@@ -109,6 +110,8 @@ export interface EngineReport {
 }
 
 export interface Report {
+  /** Claude ile anlam kontrolü; skor ve bulgu listesi dışında. */
+  readonly meaning: MeaningReview;
   readonly tool: {
     readonly name: string;
     readonly userAgent: string;
@@ -184,6 +187,7 @@ export function withUploadedShots(report: Report, uploaded: ReadonlySet<string>)
     ...report,
     shots: { home: { desktop: keep(report.shots.home.desktop), mobile: keep(report.shots.home.mobile) } },
     findings: report.findings.map((f) => ({ ...f, shotKey: keep(f.shotKey) })),
+    meaning: { ...report.meaning, items: report.meaning.items.map((i) => ({ ...i, shotKey: keep(i.shotKey) })) },
   };
 }
 
@@ -242,6 +246,7 @@ export function buildReport(input: {
   shots?: ShotRefs;
   /** WCAG dışı EAA/BFSG işaretleri; yoksa "denetlenmedi". */
   legal?: LegalSignals;
+  meaning?: MeaningReview;
 }): Report {
   const run = input.run ?? defaultRunInfo(input.scans);
   const templates = summarizeTemplates(input.scans);
@@ -262,6 +267,7 @@ export function buildReport(input: {
   const engines = run.engines ?? DEFAULT_ENGINES;
   const ibmOn = engines.includes('ibm');
   return {
+    meaning: input.meaning ?? disabledReview('Kapalı'),
     tool: {
       name: TOOL_NAME,
       userAgent: USER_AGENT,
