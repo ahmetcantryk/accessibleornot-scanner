@@ -32,7 +32,7 @@ env:
   RUNNER_SKIP_HOST_LEDGER: '1'
   RUNNER_TIME_LIMIT_MIN: "20"
   SCAN_MAX_MS: "360000"
-  SCAN_MAX_PAGES: "20"
+  SCAN_MAX_PAGES: "40"
   SCAN_METRICS_MAX_MS: "120000"
   SCAN_SHOTS_MAX_MS: "20000" # screenshots are stored by the API (Workers KV)
   SCAN_ENGINES: "axe,ibm"
