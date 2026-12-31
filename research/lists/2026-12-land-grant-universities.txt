@@ -1,4 +1,4 @@
-# Home pages of the 1862 land-grant universities in the 50 US states (USDA NIFA land-grant directory), one per state, alphabetical by state. Cornell University (New York) is left out as a private university; for the University of California system the Berkeley campus is used. See research/METHOD-2026-12-land-grant-universities.md
+# Home pages of the 1862 land-grant universities in the 50 US states (USDA NIFA Land-grant University Website Directory, type 1862), one per state, alphabetical by state. Cornell University (New York) is left out as a private university; where NIFA names a system, one campus is used. See research/METHOD-2026-12-land-grant-universities.md
 # pages: home
 https://www.auburn.edu/
 https://www.uaf.edu/
