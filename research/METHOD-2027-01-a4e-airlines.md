@@ -16,12 +16,14 @@ bot reach at all?
 - Frame: the airline groups Airlines for Europe (A4E) lists as members, https://www.a4e.eu/about/our-members
   (read 1 January 2027): 15 airline groups. Cargolux carries only cargo and is left out: 14 passenger groups.
 - One home page per airline:
-  - groups with one airline brand: that airline's site (Aegean Airlines, airBaltic, easyJet, Finnair, Icelandair,
+  - ten groups: the site of the airline A4E names for the group (Aegean Airlines, airBaltic, easyJet, Finnair, Icelandair,
     Jet2.com, Norwegian, Smartwings, TAP Air Portugal, Volotea);
   - IAG: the five airlines listed on https://www.iairgroup.com/ (British Airways, Iberia, Vueling, Aer Lingus, LEVEL);
   - Air France-KLM, Lufthansa Group and TUI: the airlines the group is named after (Air France, KLM, Lufthansa,
     TUI fly). The group sites of Air France-KLM and Lufthansa Group refused automated requests on 1 January 2027, so
-    their full airline lists could not be read from a primary source. This is a judgement call.
+    their full airline lists could not be read from a primary source. TUI's airline page
+    (https://www.tuigroup.com/en/about-us/airline) lists five airlines; only TUI fly (tuifly.com) was taken. These
+    are judgement calls.
 - Each URL requested as the bare domain, redirects followed. No screening before the scan.
 - The scanner checks robots.txt for `AccessibleOrNotBot` and records a site it may not fetch, or that refuses it.
 
