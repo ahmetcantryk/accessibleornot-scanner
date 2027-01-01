@@ -1,0 +1,21 @@
+# Home pages of the passenger airlines of the airline groups listed as members by Airlines for Europe (A4E, https://www.a4e.eu/about/our-members, read 1 January 2027). One home page per airline. Cargolux (cargo only) is left out. For IAG, the five airlines on https://www.iairgroup.com/; for Air France-KLM, Lufthansa Group and TUI, the airlines the group is named after (Air France, KLM, Lufthansa, TUI fly). See research/METHOD-2027-01-a4e-airlines.md
+# pages: home
+https://www.aegeanair.com/
+https://www.airfrance.fr/
+https://www.klm.com/
+https://www.airbaltic.com/
+https://www.easyjet.com/
+https://www.finnair.com/
+https://www.icelandair.com/
+https://www.britishairways.com/
+https://www.iberia.com/
+https://www.vueling.com/
+https://www.aerlingus.com/
+https://www.flylevel.com/
+https://www.jet2.com/
+https://www.lufthansa.com/
+https://www.norwegian.com/
+https://www.smartwings.com/
+https://www.flytap.com/
+https://www.tuifly.com/
+https://www.volotea.com/
