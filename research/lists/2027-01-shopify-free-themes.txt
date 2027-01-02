@@ -1,0 +1,26 @@
+# Demo stores of the free themes in the Shopify Theme Store (https://themes.shopify.com/themes?price%5B%5D=free, read 2 January 2027: 24 themes). One demo store per theme: the default preset's "View demo store" link on its preset page. See research/METHOD-2027-01-shopify-free-themes.md
+# pages: home
+https://theme-atelier-demo.myshopify.com/
+https://theme-colorblock-demo.myshopify.com/
+https://theme-craft-demo.myshopify.com/
+https://theme-crave-demo.myshopify.com/
+https://theme-dawn-demo.myshopify.com/
+https://theme-dwell-demo.myshopify.com/
+https://theme-fabric-demo.myshopify.com/
+https://theme-heritage-demo.myshopify.com/
+https://theme-horizon-demo.myshopify.com/
+https://theme-origin-demo.myshopify.com/
+https://theme-pitch-demo.myshopify.com/
+https://theme-publisher-demo.myshopify.com/
+https://theme-refresh-demo.myshopify.com/
+https://theme-ride-demo.myshopify.com/
+https://theme-rise-demo.myshopify.com/
+https://theme-ritual-demo.myshopify.com/
+https://savor-theme-demo.myshopify.com/
+https://theme-sense-demo.myshopify.com/
+https://theme-spotlight-demo.myshopify.com/
+https://theme-studio-demo.myshopify.com/
+https://theme-taste-demo.myshopify.com/
+https://theme-tinker-demo.myshopify.com/
+https://theme-trade-demo.myshopify.com/
+https://theme-vessel-demo.myshopify.com/
